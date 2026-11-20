@@ -49,6 +49,7 @@ const DEFAULTS = {
   minWidth: 0.4,
   junctionBlob: 1.4,    // pooling at junctions
   showLines: true,      // false = cracks only cut, never drawn
+  lineColor: '#ffffff',
 
   // porcelain (dropped image / video) + shards
   mediaFit: 'contain',  // contain | cover
@@ -113,6 +114,20 @@ const PRESETS = {
     curl: 0, curlVariance: 16, radialPull: 0,
     lineWidth: 4.45, widthFalloff: 0.7, taper: 0.74, widthNoise: 0.49, minWidth: 0.4, junctionBlob: 0.9,
   },
+  // Starburst from low-left, lines hidden: shards hang in place and barely turn
+  'Suspended shards': {
+    seed: 55384, originX: 0.37, originY: 0.815,
+    cracks: 10, spread: 360, direction: 161, angleJitter: 15,
+    maxLength: 2090, lengthFalloff: 0.69, speed: 6, speedFalloff: 0.85, maxDepth: 8, maxCracks: 400,
+    branchChance: 0.85, branchAngle: 42, branchAngleJitter: 15, forkSymmetry: 0.11, minBranchSpacing: 30,
+    stopOnHit: true, stepSize: 4.5, wander: 47, wanderWavelength: 345, jitter: 12.5,
+    curl: 0, curlVariance: 16, radialPull: 0,
+    lineWidth: 4.45, widthFalloff: 0.7, taper: 0.74, widthNoise: 0.49, minWidth: 0.4, junctionBlob: 0.9,
+    showLines: false, lineColor: '#000000',
+    mediaFit: 'cover', mediaScale: 1.43,
+    driftSpeed: 0, driftSpread: 0, impactFalloff: 0, spin: 0.7, depthDrift: 0.09,
+    driftEase: 120, driftTime: 6000, anchorLargest: false, shardEdges: true,
+  },
   'Pyrex arcs': {
     originX: 0.2, originY: 0.8,
     cracks: 14, spread: 100, direction: -40, angleJitter: 5, branchChance: 0.5, branchAngle: 35,
@@ -123,11 +138,11 @@ const PRESETS = {
   },
 };
 
-const LOOK_KEYS = new Set(['lineWidth', 'widthFalloff', 'taper', 'widthNoise', 'minWidth', 'junctionBlob', 'showLines']);
+const LOOK_KEYS = new Set(['lineWidth', 'widthFalloff', 'taper', 'widthNoise', 'minWidth', 'junctionBlob', 'showLines', 'lineColor']);
 const PLAYBACK_KEYS = new Set(['playbackSpeed', 'autoLoop', 'holdSeconds', 'replayOnEdit']);
 const DRIFT_KEYS = new Set(['driftSpeed', 'driftSpread', 'impactFalloff', 'spin', 'depthDrift', 'driftEase', 'driftTime', 'anchorLargest', 'shardEdges']);
 // presets only describe crack shape: these survive a preset switch
-const KEEP_ON_PRESET = [...PLAYBACK_KEYS, ...DRIFT_KEYS, 'mediaFit', 'mediaScale', 'showLines'];
+const KEEP_ON_PRESET = [...PLAYBACK_KEYS, ...DRIFT_KEYS, 'mediaFit', 'mediaScale', 'showLines', 'lineColor'];
 const keepOnPreset = () => Object.fromEntries(KEEP_ON_PRESET.map((k) => [k, P[k]]));
 
 const STORAGE_KEY = 'kintsugi-params-v1';
@@ -474,8 +489,8 @@ function resetWidths() { if (sim) for (const c of sim.cracks) c.w0 = undefined; 
 
 function drawUpTo(t) {
   if (!P.showLines) return;
-  ctx.strokeStyle = '#fff';
-  ctx.fillStyle = '#fff';
+  ctx.strokeStyle = P.lineColor;
+  ctx.fillStyle = P.lineColor;
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
   const segs = sim.segs;
@@ -610,8 +625,8 @@ function renderPorcelain(t) {
   if (!P.showLines) return;
 
   // 3. crack lines: static where any neighbour is still intact, else carried by shards
-  ctx.strokeStyle = '#fff';
-  ctx.fillStyle = '#fff';
+  ctx.strokeStyle = P.lineColor;
+  ctx.fillStyle = P.lineColor;
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
   const isStatic = (e) => !relSet.has(e.face[0]) || !relSet.has(e.face[1]);
@@ -777,6 +792,7 @@ fPath.addBinding(P, 'radialPull', { min: 0, max: 1, step: 0.01, label: 'radial p
 
 const fLook = pane.addFolder({ title: 'Look' });
 fLook.addBinding(P, 'showLines', { label: 'show lines' });
+fLook.addBinding(P, 'lineColor', { label: 'line color' });
 fLook.addBinding(P, 'lineWidth', { min: 0.25, max: 16, step: 0.05, label: 'width' });
 fLook.addBinding(P, 'widthFalloff', { min: 0.1, max: 1.2, step: 0.01, label: 'width falloff' });
 fLook.addBinding(P, 'taper', { min: 0, max: 1, step: 0.01 });
