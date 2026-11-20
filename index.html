@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Kintsugi Crack Sim</title>
+  <style>
+    html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+    canvas { display: block; width: 100vw; height: 100vh; cursor: crosshair; }
+    #pane { position: fixed; top: 8px; right: 8px; width: 300px; max-height: calc(100vh - 16px); overflow-y: auto; }
+    #hint { position: fixed; left: 12px; bottom: 10px; color: #8a8a8a; font: 12px/1.4 ui-monospace, monospace; pointer-events: none; }
+    #toast { position: fixed; left: 50%; top: 16px; transform: translateX(-50%); background: #fff; color: #000; padding: 6px 12px; font: 12px ui-monospace, monospace; border-radius: 4px; opacity: 0; transition: opacity .2s; pointer-events: none; }
+  </style>
+</head>
+<body>
+  <canvas id="c"></canvas>
+  <div id="pane"></div>
+  <div id="hint">click: new impact point · space: replay · r: new seed</div>
+  <div id="toast"></div>
+  <script type="module" src="src/main.js"></script>
+</body>
+</html>
