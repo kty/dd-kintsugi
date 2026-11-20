@@ -1,0 +1,134 @@
+// Plain-language hover help for every control in the pane.
+// d = what it does, hi = turning it up, lo = turning it down.
+
+export const TIPS = {
+  // top
+  preset: { d: 'Load a saved recipe for the crack shape. Your playback settings stay as they are.' },
+
+  // actions (buttons, keyed by title)
+  '▶ Replay  (space)': { d: 'Grow the same cracks again from the first moment of impact.' },
+  '🎲 New seed  (r)': { d: 'Same settings, new random roll. You get a different crack pattern of the same kind.' },
+  '✨ Surprise me': { d: 'Randomise most shape settings at once. Good for finding happy accidents.' },
+  '📋 Copy params': { d: 'Copy every setting as text so you can paste it back in chat.' },
+  '↺ Reset all': { d: 'Put every setting back to its starting value.' },
+
+  // impact
+  seed: { d: 'The dice roll behind all the randomness. Same seed and settings always give the exact same cracks.' },
+  originX: { d: 'Where the hit lands, left to right.', hi: 'further right', lo: 'further left' },
+  originY: { d: 'Where the hit lands, top to bottom.', hi: 'lower down', lo: 'higher up' },
+  cracks: { d: 'How many main cracks shoot out from the hit point.', hi: 'a busy star of cracks', lo: 'a few, or just one line' },
+  spread: { d: 'How wide the fan of main cracks opens, in degrees. 360 is a full circle.', hi: 'cracks go every way', lo: 'cracks all head roughly one way' },
+  direction: { d: 'Which way the fan points when it is not a full circle. 0 is right, 90 is down.' },
+  angleJitter: { d: 'How unevenly the main cracks are spaced around the fan.', hi: 'messy, clumped spacing', lo: 'neat, even spokes' },
+
+  // growth
+  maxLength: { d: 'How far a main crack can travel before it stops by itself.', hi: 'long cracks that cross the whole surface', lo: 'short cracks that stay near the hit' },
+  lengthFalloff: { d: 'How long a branch is compared to the crack it grew from.', hi: 'branches nearly as long as their parent', lo: 'short little offshoots' },
+  speed: { d: 'How fast a crack tip moves through the surface. Branches with different speeds race each other.', hi: 'that crack wins races and reaches further first', lo: 'slower tips, which other cracks can cut off' },
+  speedFalloff: { d: 'How fast a branch grows compared to its parent.', hi: 'branches keep up with the main crack', lo: 'branches lag behind and finish later' },
+  maxDepth: { d: 'How many generations of branches are allowed: branches of branches of branches…', hi: 'deep, tree-like detail', lo: 'only main cracks (0) or a few simple splits' },
+  maxCracks: { d: 'A safety cap on the total number of cracks.', hi: 'lets dense webs grow fully', lo: 'stops early, keeps the pattern sparse' },
+
+  // branching
+  branchChance: { d: 'How often a crack splits, per 100 pixels travelled.', hi: 'lots of splitting, dense web', lo: 'few or no branches, clean lines' },
+  branchAngle: { d: 'How sharply a branch turns away from its parent.', hi: 'branches peel off almost sideways', lo: 'branches run nearly alongside the parent' },
+  branchAngleJitter: { d: 'How much each branch angle varies from the one above.', hi: 'unpredictable branch angles', lo: 'every branch leaves at the same angle' },
+  forkSymmetry: { d: 'How many splits are a "Y" (the crack divides in two) instead of a side shoot.', hi: 'mostly Y forks, like a river delta', lo: 'mostly side branches off a main line' },
+  minBranchSpacing: { d: 'The minimum gap along a crack between two branches.', hi: 'branches spaced out', lo: 'branches can bunch up close together' },
+  stopOnHit: { d: 'When on, a crack stops where it runs into another crack. That creates the closed cells which become shards. When off, cracks pass through each other.' },
+
+  // line character
+  stepSize: { d: 'How long each straight piece of a crack is before it can change direction.', hi: 'angular, zig-zaggy and straight-edged', lo: 'smooth and finely detailed' },
+  wander: { d: 'How much a crack slowly meanders off its course.', hi: 'big lazy S-curves', lo: 'cracks go straight' },
+  wanderWavelength: { d: 'How long each meander wave is.', hi: 'long gentle bends', lo: 'tight, frequent wiggles' },
+  jitter: { d: 'Small sharp kinks along the line, like a real fracture.', hi: 'rough and jagged', lo: 'clean and smooth' },
+  curl: { d: 'A steady bend applied to every crack, in degrees per 100 px. Negative bends the other way.', hi: 'cracks curve into arcs or spirals', lo: 'no steady bending (0)' },
+  curlVariance: { d: 'How much the bend differs from crack to crack.', hi: 'each crack curves its own way', lo: 'all cracks bend the same' },
+  radialPull: { d: 'How strongly cracks are steered to point straight away from the hit.', hi: 'a clean starburst of rays', lo: 'cracks roam freely' },
+
+  // look
+  showLines: { d: 'Draw the crack lines. Turn off to see only the shards splitting apart, with no visible lines.' },
+  lineColor: { d: 'Colour of the crack lines and junction blobs.' },
+  lineWidth: { d: 'Thickness of the main cracks.', hi: 'bold, heavy lines', lo: 'hairline cracks' },
+  widthFalloff: { d: 'How thick a branch is compared to its parent.', hi: 'branches as bold as the trunk', lo: 'branches get thin fast' },
+  taper: { d: 'How much a crack thins out toward its tip.', hi: 'tips fade to a point', lo: 'same thickness end to end' },
+  widthNoise: { d: 'Random swelling and thinning along each line.', hi: 'lumpy, hand-made lines', lo: 'even, uniform lines' },
+  minWidth: { d: 'The thinnest any line is allowed to get.', hi: 'faint branches stay visible', lo: 'tips can thin out to almost nothing' },
+  junctionBlob: { d: 'Size of the little pools where cracks meet or split, like gold collecting in a joint.', hi: 'big round blobs', lo: 'no blobs (0)' },
+
+  // porcelain
+  name: { d: 'The image or video currently used as the porcelain surface.' },
+  '🖼 Load image / video…  (or drop)': { d: 'Pick an image or video to crack. You can also drag a file onto the canvas.' },
+  '✕ Clear media': { d: 'Remove the image or video and go back to plain lines on black.' },
+  mediaFit: { d: 'contain: the whole picture is visible. cover: the picture fills the screen and its edges get cropped.' },
+  mediaScale: { d: 'How big the picture is on screen.', hi: 'bigger, may spill off screen', lo: 'smaller, with more black around it' },
+  driftSpeed: { d: 'How fast broken shards float away once they come loose.', hi: 'shards fly apart', lo: 'shards barely move (0 = stay put)' },
+  driftSpread: { d: 'How far each shard\'s direction strays from "straight away from the hit".', hi: 'shards scatter every which way', lo: 'everything pushes outward from the hit' },
+  impactFalloff: { d: 'How much slower shards far from the hit move than ones close to it.', hi: 'only shards near the hit really move', lo: 'near and far shards move at the same speed' },
+  spin: { d: 'How fast shards slowly rotate as they float.', hi: 'tumbling pieces', lo: 'shards keep their angle' },
+  depthDrift: { d: 'Shards float slightly toward or away from you, so they grow or shrink.', hi: 'strong 3D floating feel', lo: 'everything stays flat' },
+  driftEase: { d: 'How gently a shard starts moving once it breaks free, in sim frames.', hi: 'slow, soft start', lo: 'jumps to full speed immediately' },
+  driftTime: { d: 'How long shards keep floating after the last crack forms, in sim frames.', hi: 'a long floating tail', lo: 'stops soon after cracking ends' },
+  anchorLargest: { d: 'Keep the biggest piece fixed in place while everything else drifts off it.' },
+  shardEdges: { d: 'Loose shards carry their crack lines with them. Off: lines stay only where the porcelain is still whole.' },
+
+  // playback
+  slowmo: { d: 'How fast the animation plays. ×1 is normal, fractions are slow motion.', hi: 'faster', lo: 'painfully slow' },
+  progress: { d: 'How far through the animation you are.' },
+  replayOnEdit: { d: 'When on, changing a setting restarts the animation from the hit. When off, you see the finished result immediately.' },
+  autoLoop: { d: 'When finished, wait a moment, roll a new seed and play again. Endless screensaver mode.' },
+  holdSeconds: { d: 'How long to pause on the finished picture before auto loop starts the next one.', hi: 'longer pause', lo: 'jump straight to the next' },
+
+  // stats
+  statCracks: { d: 'How many cracks (main ones and all branches) were made.' },
+  statSegments: { d: 'How many small straight pieces make up all the cracks.' },
+  statFrames: { d: 'How long the cracking takes, in simulation frames (60 per second at ×1).' },
+  statShards: { d: 'How many closed pieces broke off and can drift.' },
+};
+
+export function attachTips(pane) {
+  const tip = document.createElement('div');
+  tip.id = 'tip';
+  document.body.appendChild(tip);
+  let timer = 0;
+
+  const html = (t) => {
+    const esc = (s) => s.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]);
+    let out = `<div>${esc(t.d)}</div>`;
+    if (t.hi) out += `<div class="hl"><b>↑ higher</b> ${esc(t.hi)}</div>`;
+    if (t.lo) out += `<div class="hl"><b>↓ lower</b> ${esc(t.lo)}</div>`;
+    return out;
+  };
+
+  const show = (el, t) => {
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      tip.innerHTML = html(t);
+      const r = el.getBoundingClientRect();
+      tip.style.right = `${window.innerWidth - r.left + 8}px`;
+      tip.classList.add('on');
+      const h = tip.offsetHeight;
+      tip.style.top = `${Math.max(8, Math.min(window.innerHeight - h - 8, r.top + r.height / 2 - h / 2))}px`;
+    }, 120);
+  };
+  const hide = () => { clearTimeout(timer); tip.classList.remove('on'); };
+
+  let attached = 0;
+  const missing = [];
+  const walk = (node) => {
+    for (const api of node.children || []) {
+      if (api.children) { walk(api); continue; }
+      const k = api.key ?? api.title;
+      const t = TIPS[k];
+      if (!t) { missing.push(k); continue; }
+      attached++;
+      api.element.addEventListener('pointerenter', () => show(api.element, t));
+      api.element.addEventListener('pointerleave', hide);
+    }
+  };
+  walk(pane);
+  if (missing.length) console.warn('tooltips missing for:', missing);
+  document.getElementById('pane').addEventListener('pointerleave', hide);
+  window.addEventListener('pointerdown', hide, true);
+  return { attached, missing };
+}

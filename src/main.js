@@ -1,5 +1,6 @@
 import { Pane } from 'https://cdn.jsdelivr.net/npm/tweakpane@4.0.5/dist/tweakpane.min.js';
 import { buildShards } from './shards.js';
+import { attachTips } from './tips.js';
 
 // ---------------------------------------------------------------------------
 // Params
@@ -847,6 +848,7 @@ fStats.addBinding(stats, 'statCracks', { readonly: true, label: 'cracks', format
 fStats.addBinding(stats, 'statSegments', { readonly: true, label: 'segments', format: (v) => v.toFixed(0) });
 fStats.addBinding(stats, 'statFrames', { readonly: true, label: 'sim frames', format: (v) => v.toFixed(0) });
 fStats.addBinding(stats, 'statShards', { readonly: true, label: 'shards', format: (v) => v.toFixed(0) });
+const tipInfo = attachTips(pane);
 
 let editTimer = 0;
 pane.on('change', (ev) => {
@@ -967,7 +969,7 @@ window.kintsugi = {
   P, DEFAULTS, PRESETS, replay,
   get state() { return { playT, duration: sim?.duration }; },
   preset: (name) => { presetState.preset = name; applyValues({ ...DEFAULTS, ...keepOnPreset(), seed: P.seed, ...PRESETS[name] }); },
-  loadMediaUrl, clearMedia,
+  loadMediaUrl, clearMedia, tipInfo,
   get shards() { return sim?.shards; },
   set: (vals) => applyValues({ ...P, ...vals }),
 };
