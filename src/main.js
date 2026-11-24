@@ -129,6 +129,20 @@ const PRESETS = {
     driftSpeed: 0, driftSpread: 0, impactFalloff: 0, spin: 0.7, depthDrift: 0.09,
     driftEase: 120, driftTime: 6000, anchorLargest: false, shardEdges: true,
   },
+  // two gold cracks from the left edge, dense branching, shards drift slowly apart
+  'Gold veins': {
+    seed: 64216, originX: 0, originY: 0.15,
+    cracks: 2, spread: 360, direction: -140, angleJitter: 19,
+    maxLength: 1590, lengthFalloff: 0.38, speed: 6, speedFalloff: 0.85, maxDepth: 6, maxCracks: 400,
+    branchChance: 2.25, branchAngle: 31, branchAngleJitter: 16, forkSymmetry: 0, minBranchSpacing: 30,
+    stopOnHit: true, stepSize: 2.9, wander: 45, wanderWavelength: 350, jitter: 13.5,
+    curl: 0, curlVariance: 4, radialPull: 0,
+    lineWidth: 2.65, widthFalloff: 0.7, taper: 0.22, widthNoise: 0.43, minWidth: 0.4, junctionBlob: 1.95,
+    showLines: true, lineColor: '#f4c867',
+    mediaFit: 'cover', mediaScale: 1.43,
+    driftSpeed: 0.065, driftSpread: 0, impactFalloff: 0, spin: 0.7, depthDrift: 0.09,
+    driftEase: 120, driftTime: 6000, anchorLargest: false, shardEdges: true,
+  },
   'Pyrex arcs': {
     originX: 0.2, originY: 0.8,
     cracks: 14, spread: 100, direction: -40, angleJitter: 5, branchChance: 0.5, branchAngle: 35,
