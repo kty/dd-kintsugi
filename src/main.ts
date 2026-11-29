@@ -1,8 +1,6 @@
 import './style.css';
-import {
-  assignParams, DEFAULTS, DRIFT_KEYS, LOOK_KEYS, loadParams, PLAYBACK_KEYS, presetValues, saveParams,
-  type ParamKey, type Params,
-} from '@/core/params';
+import { isTyping } from '@kty/tweakpane-plus';
+import { DEFAULTS, initialParams, type ParamKey, type Params } from '@/core/params';
 import { PRESETS, surpriseValues } from '@/core/presets';
 import { mulberry32 } from '@/core/random';
 import { Porcelain } from '@/media';
@@ -13,7 +11,6 @@ import { buildShards } from '@/sim/shards';
 import { simulate } from '@/sim/simulate';
 import type { Sim } from '@/sim/types';
 import { createControls, type ControlsState } from '@/ui/controls';
-import { toast } from '@/ui/toast';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -21,15 +18,16 @@ const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getEleme
 // State
 // ---------------------------------------------------------------------------
 
-const P = loadParams();
-const save = () => saveParams(P);
+// The live params object. tweakpane-plus restores the saved session into it,
+// saves it, and writes every change (sliders, undo, presets, ui.set) into it.
+const P = initialParams();
 
 const canvas = $<HTMLCanvasElement>('c');
 const ctx = canvas.getContext('2d')!;
 const view = { W: 0, H: 0, dpr: 1 };
 const lines = new LineRenderer(ctx, P);
 const porcelain = new Porcelain(() => {
-  state.media.name = porcelain.name || '—';
+  state.media.file = porcelain.name || '—';
   replay();
 });
 
@@ -39,8 +37,7 @@ let holdUntil = 0;
 
 const state: ControlsState = {
   stats: { statCracks: 0, statSegments: 0, statFrames: 0, statShards: 0, progress: 0 },
-  media: { name: '—' },
-  preset: { preset: 'Default' },
+  media: { file: '—' },
 };
 
 // sim time at which everything stops moving
@@ -113,10 +110,7 @@ function frame(now: number) {
       if (!porcelain.loaded) lines.drawUpTo(sim, playT);
       if (playT >= end) holdUntil = now + P.holdSeconds * 1000;
     } else if (P.autoLoop && now > holdUntil) {
-      P.seed = (P.seed + 1) % 100000;
-      controls.refresh();
-      save();
-      replay();
+      setAndReplay({ seed: (P.seed + 1) % 100000 }, 'Auto loop');
     }
     if (porcelain.loaded && sim) drawPorcelainFrame(sim);
   }
@@ -127,23 +121,16 @@ function frame(now: number) {
 // Actions
 // ---------------------------------------------------------------------------
 
-function applyValues(vals: Partial<Params>) {
-  assignParams(P, vals);
-  controls.refresh();
-  save();
-  replay();
-}
-
-function applyPreset(name: string) {
-  state.preset.preset = name;
-  applyValues(presetValues(P, PRESETS[name] ?? {}));
+// Explicit actions (click, new seed, auto loop) always restart the animation,
+// even when the change itself is small enough to follow `replayOnEdit`.
+let replayNext = false;
+function setAndReplay(patch: Partial<Params>, label: string) {
+  replayNext = true;
+  try { ui.set(patch, { label }); } finally { replayNext = false; }
 }
 
 function newSeed() {
-  P.seed = Math.floor(Math.random() * 100000);
-  controls.refresh();
-  save();
-  replay();
+  setAndReplay({ seed: Math.floor(Math.random() * 100000) }, 'New seed');
 }
 
 async function copyParams() {
@@ -158,10 +145,10 @@ async function copyParams() {
     document.execCommand('copy');
     ta.remove();
   }
-  toast('Params copied to clipboard');
+  ui.notify('Params copied to clipboard', 'info');
 }
 
-const loadMedia = (p: Promise<void>) => p.catch((e: Error) => toast(e.message));
+const loadMedia = (p: Promise<void>) => p.catch((e: Error) => ui.notify(e.message, 'info'));
 
 const fileInput = Object.assign(document.createElement('input'), { type: 'file', accept: 'image/*,video/*', hidden: true });
 fileInput.addEventListener('change', () => {
@@ -177,17 +164,15 @@ document.body.appendChild(fileInput);
 let editTimer = 0;
 let speedTimer = 0;
 
-const controls = createControls($('pane'), P, state, {
-  onParamChange(key: ParamKey) {
-    save();
-    if (PLAYBACK_KEYS.has(key) || DRIFT_KEYS.has(key)) return;
-    if (LOOK_KEYS.has(key)) { redrawToCurrent(); return; }
+const { ui, tipInfo } = createControls($('pane'), P, state, {
+  rebuild(keys: ParamKey[]) {
     clearTimeout(editTimer);
+    // a preset, Reset all, Surprise or undoing one changes many params at once: show it from the start
+    if (replayNext || keys.length > 1) { replay(); return; }
     editTimer = window.setTimeout(() => regenerate({ replay: P.replayOnEdit }), P.replayOnEdit ? 120 : 0);
   },
-  onPreset: applyPreset,
+  redraw: redrawToCurrent,
   onPlaybackSpeed() {
-    save();
     // finished already? replay so the new speed is visible right away
     if (sim && playT >= endTime()) {
       clearTimeout(speedTimer);
@@ -196,12 +181,8 @@ const controls = createControls($('pane'), P, state, {
   },
   replay,
   newSeed,
-  surprise: () => applyValues(surpriseValues(P)),
+  surprise: () => ui.set(surpriseValues(P), { label: 'Surprise me' }),
   copyParams,
-  reset() {
-    state.preset.preset = 'Default';
-    applyValues({ ...DEFAULTS });
-  },
   pickMedia: () => fileInput.click(),
   clearMedia: () => porcelain.clear(),
 });
@@ -211,15 +192,11 @@ const controls = createControls($('pane'), P, state, {
 // ---------------------------------------------------------------------------
 
 canvas.addEventListener('pointerdown', (e) => {
-  P.originX = +(e.clientX / view.W).toFixed(3);
-  P.originY = +(e.clientY / view.H).toFixed(3);
-  controls.refresh();
-  save();
-  replay();
+  setAndReplay({ originX: +(e.clientX / view.W).toFixed(3), originY: +(e.clientY / view.H).toFixed(3) }, 'Move impact');
 });
 
 window.addEventListener('keydown', (e) => {
-  if ((e.target as Element | null)?.closest?.('#pane')) return;
+  if (isTyping(e.target) || (e.target as Element | null)?.closest?.('#pane')) return;
   if (e.code === 'Space') { e.preventDefault(); replay(); }
   if (e.key === 'r') newSeed();
 });
@@ -234,7 +211,9 @@ window.addEventListener('drop', (e) => {
   e.preventDefault();
   dragDepth = 0;
   setDropHint(false);
-  loadMedia(porcelain.loadFile(e.dataTransfer?.files?.[0]));
+  const file = e.dataTransfer?.files?.[0];
+  if (file?.name.toLowerCase().endsWith('.json')) return; // a preset: tweakpane-plus loads it
+  loadMedia(porcelain.loadFile(file));
 });
 
 let resizeTimer = 0;
@@ -248,12 +227,13 @@ Object.assign(window, {
   kintsugi: {
     P, DEFAULTS, PRESETS, replay,
     get state() { return { playT, duration: sim?.duration }; },
-    preset: applyPreset,
+    preset: (name: string) => ui.presets.apply(name),
     loadMediaUrl: (url: string, type: string, name?: string) => loadMedia(porcelain.loadUrl(url, type, name)),
     clearMedia: () => porcelain.clear(),
-    tipInfo: controls.tipInfo,
+    tipInfo,
+    ui,
     get shards() { return sim?.shards; },
-    set: (vals: Partial<Params>) => applyValues({ ...P, ...vals }),
+    set: (vals: Partial<Params>) => ui.set(vals, { label: 'Console' }),
   },
 });
 

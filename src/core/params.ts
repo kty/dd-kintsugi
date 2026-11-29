@@ -69,8 +69,6 @@ export const DEFAULTS = {
 export type Params = typeof DEFAULTS;
 export type ParamKey = keyof Params;
 
-export const isParamKey = (k: unknown): k is ParamKey => typeof k === 'string' && k in DEFAULTS;
-
 export const LOOK_KEYS = new Set<ParamKey>([
   'lineWidth', 'widthFalloff', 'taper', 'widthNoise', 'minWidth', 'junctionBlob', 'showLines', 'lineColor',
 ]);
@@ -80,39 +78,35 @@ export const DRIFT_KEYS = new Set<ParamKey>([
 ]);
 
 /** Presets only describe crack shape: these survive a preset switch. */
-const KEEP_ON_PRESET: ParamKey[] = [...PLAYBACK_KEYS, ...DRIFT_KEYS, 'mediaFit', 'mediaScale', 'showLines', 'lineColor'];
+const KEEP_ON_PRESET = new Set<ParamKey>([...PLAYBACK_KEYS, ...DRIFT_KEYS, 'mediaFit', 'mediaScale', 'showLines', 'lineColor']);
 
-export const pick = (P: Params, keys: Iterable<ParamKey>): Partial<Params> =>
-  Object.fromEntries([...keys].map((k) => [k, P[k]]));
-
-/** Full param set for switching to a preset while keeping playback/drift/look choices. */
-export const presetValues = (P: Params, preset: Partial<Params>): Params => ({
-  ...DEFAULTS,
-  ...pick(P, KEEP_ON_PRESET),
-  seed: P.seed,
+/**
+ * A built-in preset as a patch: every shape param it doesn't name goes back to
+ * its default, while playback/drift/look choices and the seed stay as they are.
+ */
+export const presetPatch = (preset: Partial<Params>): Partial<Params> => ({
+  ...Object.fromEntries(
+    (Object.keys(DEFAULTS) as ParamKey[])
+      .filter((k) => k !== 'seed' && !KEEP_ON_PRESET.has(k))
+      .map((k) => [k, DEFAULTS[k]]),
+  ),
   ...preset,
 });
 
-const STORAGE_KEY = 'kintsugi-params-v1';
+// Settings saved before tweakpane-plus took over storage. Read once, into the
+// starting values, until the kit has a session of its own; then dropped.
+const LEGACY_STORAGE_KEY = 'kintsugi-params-v1';
+export const PANE_ID = 'kintsugi';
 
-export function loadParams(): Params {
-  const P = { ...DEFAULTS };
+export function initialParams(): Params {
+  const P = structuredClone(DEFAULTS);
   try {
-    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null') as Partial<Params> | null;
+    if (localStorage.getItem(`tweakpane-plus:${PANE_ID}:session`)) {
+      localStorage.removeItem(LEGACY_STORAGE_KEY);
+      return P;
+    }
+    const saved = JSON.parse(localStorage.getItem(LEGACY_STORAGE_KEY) || 'null') as Partial<Params> | null;
     if (saved) for (const k of Object.keys(DEFAULTS) as ParamKey[]) if (k in saved) (P as Record<ParamKey, unknown>)[k] = saved[k];
   } catch {}
   return P;
-}
-
-export function saveParams(P: Params): void {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(P));
-  } catch {}
-}
-
-/** Overwrite P in place with `vals`, falling back to defaults for anything missing. */
-export function assignParams(P: Params, vals: Partial<Params>): void {
-  for (const k of Object.keys(DEFAULTS) as ParamKey[]) {
-    (P as Record<ParamKey, unknown>)[k] = k in vals ? vals[k] : DEFAULTS[k];
-  }
 }

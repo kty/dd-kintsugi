@@ -11,15 +11,20 @@ export interface Tip {
 }
 
 export const TIPS: Record<string, Tip> = {
-  // top
-  preset: { d: 'Load a saved recipe for the crack shape. Your playback settings stay as they are.' },
+  // presets (controls added by tweakpane-plus, matched by label or title)
+  preset: { d: 'Load a preset. Built-in ones change only the crack shape. Ones you saved bring back the whole look. Playback settings always stay as they are.' },
+  name: { d: 'The name to save the current settings under.' },
+  Save: { d: 'Save every current setting as a preset, under the name above.' },
+  Update: { d: 'Overwrite the selected preset with the current settings.' },
+  Remove: { d: 'Delete the selected preset. Built-in ones cannot be removed.' },
+  Export: { d: 'Download all presets as presets.json, to keep or share. Drop a .json file on the window to load one back.' },
 
   // actions (buttons, keyed by title)
   '▶ Replay  (space)': { d: 'Grow the same cracks again from the first moment of impact.' },
   '🎲 New seed  (r)': { d: 'Same settings, new random roll. You get a different crack pattern of the same kind.' },
   '✨ Surprise me': { d: 'Randomise most shape settings at once. Good for finding happy accidents.' },
   '📋 Copy params': { d: 'Copy every setting as text so you can paste it back in chat.' },
-  '↺ Reset all': { d: 'Put every setting back to its starting value.' },
+  'Reset all': { d: 'Put every setting back to its starting value. ⌘Z brings them back.' },
 
   // impact
   seed: { d: 'The dice roll behind all the randomness. Same seed and settings always give the exact same cracks.' },
@@ -66,7 +71,7 @@ export const TIPS: Record<string, Tip> = {
   junctionBlob: { d: 'Size of the little pools where cracks meet or split, like gold collecting in a joint.', hi: 'big round blobs', lo: 'no blobs (0)' },
 
   // porcelain
-  name: { d: 'The image or video currently used as the porcelain surface.' },
+  file: { d: 'The image or video currently used as the porcelain surface.' },
   '🖼 Load image / video…  (or drop)': { d: 'Pick an image or video to crack. You can also drag a file onto the canvas.' },
   '✕ Clear media': { d: 'Remove the image or video and go back to plain lines on black.' },
   mediaFit: { d: 'contain: the whole picture is visible. cover: the picture fills the screen and its edges get cropped.' },
@@ -95,12 +100,13 @@ export const TIPS: Record<string, Tip> = {
   statShards: { d: 'How many closed pieces broke off and can drift.' },
 };
 
-/** Structural view of a Tweakpane blade: folders have children, bindings a key, buttons a title. */
+/** Structural view of a Tweakpane blade: folders have children, bindings a key, buttons a title, other blades a label. */
 interface BladeLike {
   element: HTMLElement;
   children?: BladeLike[];
   key?: string;
   title?: string;
+  label?: string;
 }
 
 const esc = (s: string) => s.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]!);
@@ -136,7 +142,7 @@ export function attachTips(root: BladeLike, container: HTMLElement, tips: Record
   const walk = (node: BladeLike) => {
     for (const api of node.children ?? []) {
       if (api.children) { walk(api); continue; }
-      const k = api.key ?? api.title ?? '';
+      const k = api.key ?? api.title ?? api.label ?? '';
       const t = tips[k];
       if (!t) { missing.push(k); continue; }
       attached++;

@@ -1,12 +1,14 @@
-// Tweakpane control panel. Owns no app state: it binds to the params object
-// and reports user intent through handlers.
+// Control panel, built on tweakpane-plus: undo/redo, auto-save, presets and
+// per-row ↺ come from the kit. This module owns no app state: it binds to the
+// params object and reports rebuild work and button presses through handlers.
 
-import { Pane } from 'tweakpane';
-import { isParamKey, type ParamKey, type Params } from '@/core/params';
+import { createPane, type KeysConfig } from '@kty/tweakpane-plus';
+import { DEFAULTS, DRIFT_KEYS, LOOK_KEYS, PANE_ID, PLAYBACK_KEYS, presetPatch, type ParamKey, type Params } from '@/core/params';
 import { PRESETS } from '@/core/presets';
 import { attachTips } from './tips';
 
-// stat keys must never collide with param names (monitors emit 'change' too)
+// Readouts live outside the params object: everything in params is saved,
+// preset-able and undoable.
 export interface Stats {
   statCracks: number;
   statSegments: number;
@@ -17,19 +19,19 @@ export interface Stats {
 
 export interface ControlsState {
   stats: Stats;
-  media: { name: string };
-  preset: { preset: string };
+  media: { file: string };
 }
 
 export interface ControlsHandlers {
-  onParamChange(key: ParamKey): void;
-  onPreset(name: string): void;
+  /** Shape changed: re-simulate. `keys` are the params that changed in this batch. */
+  rebuild(keys: ParamKey[]): void;
+  /** Only the line look changed: redraw what is already simulated. */
+  redraw(): void;
   onPlaybackSpeed(): void;
   replay(): void;
   newSeed(): void;
   surprise(): void;
   copyParams(): void;
-  reset(): void;
   pickMedia(): void;
   clearMedia(): void;
 }
@@ -42,21 +44,40 @@ const fmtSpeed = (v: number) => {
 const int = (v: number) => v.toFixed(0);
 
 export function createControls(container: HTMLElement, P: Params, state: ControlsState, h: ControlsHandlers) {
-  const pane = new Pane({ container, title: 'Kintsugi crack sim' });
-  const playback = { slowmo: Math.log2(P.playbackSpeed) };
-  let suppress = false;
+  // Effects are declared once per param and run for every source of change:
+  // a slider, ⌘Z, ↺, a preset, Reset all, or ui.set from the canvas.
+  const rebuild = (_: Params, keys: ParamKey[]) => h.rebuild(keys);
+  const redraw = () => h.redraw();
+  const keys: KeysConfig<Params> = {};
+  for (const k of Object.keys(DEFAULTS) as ParamKey[]) {
+    if (PLAYBACK_KEYS.has(k)) keys[k] = { presets: false }; // playback is a viewing choice, not part of a look
+    else if (DRIFT_KEYS.has(k)) keys[k] = {}; // read every frame, nothing to rebuild
+    else if (LOOK_KEYS.has(k)) keys[k] = { effect: redraw };
+    else keys[k] = { effect: rebuild, covers: [redraw] };
+  }
+  keys.playbackSpeed = { presets: false, effect: () => { syncSlowmo(); h.onPlaybackSpeed(); } };
 
-  pane.addBinding(state.preset, 'preset', {
-    label: 'preset',
-    options: Object.fromEntries(Object.keys(PRESETS).map((k) => [k, k])),
-  }).on('change', (ev) => { if (!suppress) h.onPreset(ev.value); });
+  const ui = createPane({
+    id: PANE_ID,
+    container,
+    title: 'Kintsugi crack sim',
+    params: P,
+    defaults: DEFAULTS,
+    keys,
+    presets: Object.fromEntries(Object.entries(PRESETS).map(([name, p]) => [name, presetPatch(p)])),
+    appendPanels: false,
+  });
+  const { pane } = ui;
+
+  const fPresets = pane.addFolder({ title: 'Presets' });
+  ui.addPresets(fPresets);
 
   const actions = pane.addFolder({ title: 'Actions' });
   actions.addButton({ title: '▶ Replay  (space)' }).on('click', h.replay);
   actions.addButton({ title: '🎲 New seed  (r)' }).on('click', h.newSeed);
   actions.addButton({ title: '✨ Surprise me' }).on('click', h.surprise);
   actions.addButton({ title: '📋 Copy params' }).on('click', h.copyParams);
-  actions.addButton({ title: '↺ Reset all' }).on('click', h.reset);
+  ui.addActions(actions);
 
   const fShape = pane.addFolder({ title: 'Impact' });
   fShape.addBinding(P, 'seed', { min: 0, max: 99999, step: 1 });
@@ -103,7 +124,7 @@ export function createControls(container: HTMLElement, P: Params, state: Control
   fLook.addBinding(P, 'junctionBlob', { min: 0, max: 6, step: 0.05, label: 'junction pool' });
 
   const fPorc = pane.addFolder({ title: 'Porcelain & shards' });
-  fPorc.addBinding(state.media, 'name', { readonly: true, label: 'media' });
+  fPorc.addBinding(state.media, 'file', { readonly: true, label: 'media' });
   fPorc.addButton({ title: '🖼 Load image / video…  (or drop)' }).on('click', h.pickMedia);
   fPorc.addButton({ title: '✕ Clear media' }).on('click', h.clearMedia);
   fPorc.addBinding(P, 'mediaFit', { label: 'fit', options: { contain: 'contain', cover: 'cover' } });
@@ -118,13 +139,25 @@ export function createControls(container: HTMLElement, P: Params, state: Control
   fPorc.addBinding(P, 'anchorLargest', { label: 'anchor largest' });
   fPorc.addBinding(P, 'shardEdges', { label: 'shard edges' });
 
+  // Playback speed is shown on a log slider, so the widget binds to a proxy
+  // outside params and writes `playbackSpeed` through the pipeline. One drag is
+  // one undo entry.
+  const playback = { slowmo: Math.log2(P.playbackSpeed) };
+  let speedDrag: { end(): void } | null = null;
   const fPlay = pane.addFolder({ title: 'Playback' });
-  fPlay.addBinding(playback, 'slowmo', { min: -10, max: 3, step: 0.1, label: 'speed', format: fmtSpeed })
-    .on('change', (ev) => {
-      if (suppress) return;
-      P.playbackSpeed = +Math.pow(2, ev.value).toPrecision(4);
-      h.onPlaybackSpeed();
-    });
+  const slowmo = fPlay.addBinding(playback, 'slowmo', { min: -10, max: 3, step: 0.1, label: 'speed', format: fmtSpeed });
+  slowmo.on('change', (ev) => {
+    speedDrag ??= ui.transaction('speed');
+    ui.set({ playbackSpeed: +Math.pow(2, ev.value).toPrecision(4) });
+    if (ev.last) { speedDrag.end(); speedDrag = null; }
+  });
+  // Follows playbackSpeed when it changes some other way (undo, Reset all, a saved session).
+  function syncSlowmo() {
+    const v = Math.log2(P.playbackSpeed);
+    if (Math.abs(v - playback.slowmo) < 0.01) return;
+    playback.slowmo = v;
+    slowmo.refresh();
+  }
   fPlay.addBinding(state.stats, 'progress', { readonly: true, label: 'progress %', format: (v: number) => v.toFixed(1) });
   fPlay.addBinding(P, 'replayOnEdit', { label: 'replay on edit' });
   fPlay.addBinding(P, 'autoLoop', { label: 'auto loop seeds' });
@@ -138,23 +171,7 @@ export function createControls(container: HTMLElement, P: Params, state: Control
 
   const tipInfo = attachTips(pane, container);
 
-  pane.on('change', (ev) => {
-    if (suppress) return;
-    const key = (ev.target as { key?: string }).key;
-    if (isParamKey(key)) h.onParamChange(key);
-  });
-
-  return {
-    pane,
-    tipInfo,
-    /** Re-read bound values without firing change handlers. */
-    refresh() {
-      suppress = true;
-      playback.slowmo = Math.log2(P.playbackSpeed);
-      pane.refresh();
-      suppress = false;
-    },
-  };
+  return { ui, tipInfo };
 }
 
 export type Controls = ReturnType<typeof createControls>;

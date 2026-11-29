@@ -9,7 +9,7 @@
     <canvas id="c" class="block h-screen w-screen cursor-crosshair"></canvas>
     <div id="pane" class="fixed top-2 right-2 max-h-[calc(100vh-16px)] w-[300px] overflow-y-auto"></div>
     <div id="hint" class="pointer-events-none fixed bottom-2.5 left-3 font-mono text-xs/[1.4] text-neutral-500">
-      click: new impact point · space: replay · r: new seed · drop image/video: porcelain
+      click: new impact point · space: replay · r: new seed · ⌘Z: undo · h: hide panel · drop image/video: porcelain
     </div>
     <div
       id="drop"
@@ -17,10 +17,6 @@
     >
       drop an image or video: it becomes the porcelain
     </div>
-    <div
-      id="toast"
-      class="pointer-events-none fixed top-4 left-1/2 -translate-x-1/2 rounded bg-white px-3 py-1.5 font-mono text-xs text-black opacity-0 transition-opacity duration-200 data-on:opacity-100"
-    ></div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
