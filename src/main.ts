@@ -1,6 +1,6 @@
 import './style.css';
 import { isTyping } from '@kty/tweakpane-plus';
-import { DEFAULTS, initialParams, type ParamKey, type Params } from '@/core/params';
+import { clampCanvasDim, DEFAULTS, initialParams, type ParamKey, type Params } from '@/core/params';
 import { PRESETS, surpriseValues } from '@/core/presets';
 import { mulberry32 } from '@/core/random';
 import { Porcelain } from '@/media';
@@ -47,13 +47,24 @@ const endTime = () => (sim ? sim.duration + (sim.shards?.releasable ? P.driftTim
 // Rendering
 // ---------------------------------------------------------------------------
 
-function resize() {
-  view.dpr = Math.min(2, window.devicePixelRatio || 1);
-  view.W = window.innerWidth;
-  view.H = window.innerHeight;
-  canvas.width = Math.round(view.W * view.dpr);
-  canvas.height = Math.round(view.H * view.dpr);
-  ctx.setTransform(view.dpr, 0, 0, view.dpr, 0, 0);
+// W×H is the logical canvas (sim coordinates), set by the canvas params and
+// independent of the window. The element is scaled to fit the window; the
+// backing store gets extra resolution (up to 2×) only when the canvas is shown
+// larger than W×H. Returns true when the backing store was reallocated.
+function resize(): boolean {
+  view.W = clampCanvasDim(P.canvasWidth);
+  view.H = clampCanvasDim(P.canvasHeight);
+  const fit = Math.min(window.innerWidth / view.W, window.innerHeight / view.H);
+  canvas.style.width = `${Math.max(1, Math.floor(view.W * fit))}px`;
+  canvas.style.height = `${Math.max(1, Math.floor(view.H * fit))}px`;
+  const k = Math.min(2, Math.max(1, fit * (window.devicePixelRatio || 1)));
+  const bw = Math.round(view.W * k), bh = Math.round(view.H * k);
+  if (canvas.width === bw && canvas.height === bh && k === view.dpr) return false;
+  view.dpr = k;
+  canvas.width = bw;
+  canvas.height = bh;
+  ctx.setTransform(k, 0, 0, k, 0, 0);
+  return true;
 }
 
 function clear() {
@@ -63,6 +74,7 @@ function clear() {
 }
 
 function regenerate({ replay }: { replay: boolean }) {
+  resize(); // picks up a changed canvas size
   const base = simulate(P, view.W, view.H, porcelain.bounds(P, view.W, view.H));
   sim = { ...base, shards: porcelain.loaded ? buildShards(base, mulberry32(P.seed * 31 + 5)) : null };
   Object.assign(state.stats, {
@@ -192,7 +204,9 @@ const { ui, tipInfo } = createControls($('pane'), P, state, {
 // ---------------------------------------------------------------------------
 
 canvas.addEventListener('pointerdown', (e) => {
-  setAndReplay({ originX: +(e.clientX / view.W).toFixed(3), originY: +(e.clientY / view.H).toFixed(3) }, 'Move impact');
+  const r = canvas.getBoundingClientRect();
+  const at = (v: number) => +Math.min(1, Math.max(0, v)).toFixed(3);
+  setAndReplay({ originX: at((e.clientX - r.left) / r.width), originY: at((e.clientY - r.top) / r.height) }, 'Move impact');
 });
 
 window.addEventListener('keydown', (e) => {
@@ -219,7 +233,8 @@ window.addEventListener('drop', (e) => {
 let resizeTimer = 0;
 window.addEventListener('resize', () => {
   clearTimeout(resizeTimer);
-  resizeTimer = window.setTimeout(() => { resize(); regenerate({ replay: false }); }, 150);
+  // the window only changes how the canvas is displayed, not the simulation
+  resizeTimer = window.setTimeout(() => { if (resize()) redrawToCurrent(); }, 150);
 });
 
 // console access for quick experiments

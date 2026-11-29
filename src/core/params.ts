@@ -1,6 +1,10 @@
 export type MediaFit = 'contain' | 'cover';
 
 export const DEFAULTS = {
+  // canvas: fixed render resolution (px), scaled to fit the window
+  canvasWidth: 1920,
+  canvasHeight: 1080,
+
   seed: 7,
   originX: 0.5,
   originY: 0.5,
@@ -77,8 +81,13 @@ export const DRIFT_KEYS = new Set<ParamKey>([
   'driftSpeed', 'driftSpread', 'impactFalloff', 'spin', 'depthDrift', 'driftEase', 'driftTime', 'anchorLargest', 'shardEdges',
 ]);
 
+export const CANVAS_KEYS = new Set<ParamKey>(['canvasWidth', 'canvasHeight']);
+export const CANVAS_MIN = 64;
+export const CANVAS_MAX = 8192;
+export const clampCanvasDim = (v: number) => Math.max(CANVAS_MIN, Math.min(CANVAS_MAX, Math.round(+v || 0)));
+
 /** Presets only describe crack shape: these survive a preset switch. */
-const KEEP_ON_PRESET = new Set<ParamKey>([...PLAYBACK_KEYS, ...DRIFT_KEYS, 'mediaFit', 'mediaScale', 'showLines', 'lineColor']);
+const KEEP_ON_PRESET = new Set<ParamKey>([...PLAYBACK_KEYS, ...DRIFT_KEYS, ...CANVAS_KEYS, 'mediaFit', 'mediaScale', 'showLines', 'lineColor']);
 
 /**
  * A built-in preset as a patch: every shape param it doesn't name goes back to

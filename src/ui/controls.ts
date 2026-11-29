@@ -3,7 +3,7 @@
 // params object and reports rebuild work and button presses through handlers.
 
 import { createPane, type KeysConfig } from '@kty/tweakpane-plus';
-import { DEFAULTS, DRIFT_KEYS, LOOK_KEYS, PANE_ID, PLAYBACK_KEYS, presetPatch, type ParamKey, type Params } from '@/core/params';
+import { CANVAS_KEYS, CANVAS_MAX, CANVAS_MIN, DEFAULTS, DRIFT_KEYS, LOOK_KEYS, PANE_ID, PLAYBACK_KEYS, presetPatch, type ParamKey, type Params } from '@/core/params';
 import { PRESETS } from '@/core/presets';
 import { attachTips } from './tips';
 
@@ -48,9 +48,22 @@ export function createControls(container: HTMLElement, P: Params, state: Control
   // a slider, ⌘Z, ↺, a preset, Reset all, or ui.set from the canvas.
   const rebuild = (_: Params, keys: ParamKey[]) => h.rebuild(keys);
   const redraw = () => h.redraw();
+  // set once the Canvas folder exists; effects can run before that (session restore)
+  let orientation: { refresh(): void } | null = null;
+  const canvasView = { orientation: 'landscape' as 'landscape' | 'portrait' };
+  const isPortrait = () => P.canvasHeight > P.canvasWidth;
+  const syncOrientation = () => {
+    const v = isPortrait() ? 'portrait' : 'landscape';
+    if (v === canvasView.orientation) return;
+    canvasView.orientation = v;
+    orientation?.refresh();
+  };
+  syncOrientation();
   const keys: KeysConfig<Params> = {};
   for (const k of Object.keys(DEFAULTS) as ParamKey[]) {
     if (PLAYBACK_KEYS.has(k)) keys[k] = { presets: false }; // playback is a viewing choice, not part of a look
+    // output size is not part of a look either; re-simulating picks up the new size
+    else if (CANVAS_KEYS.has(k)) keys[k] = { presets: false, effect: (p, ks) => { syncOrientation(); rebuild(p, ks); }, covers: [redraw] };
     else if (DRIFT_KEYS.has(k)) keys[k] = {}; // read every frame, nothing to rebuild
     else if (LOOK_KEYS.has(k)) keys[k] = { effect: redraw };
     else keys[k] = { effect: rebuild, covers: [redraw] };
@@ -71,6 +84,21 @@ export function createControls(container: HTMLElement, P: Params, state: Control
 
   const fPresets = pane.addFolder({ title: 'Presets', expanded: false });
   ui.addPresets(fPresets);
+
+  const fCanvas = pane.addFolder({ title: 'Canvas', expanded: false });
+  fCanvas.addBinding(P, 'canvasWidth', { min: CANVAS_MIN, max: CANVAS_MAX, step: 1, label: 'width px' });
+  fCanvas.addBinding(P, 'canvasHeight', { min: CANVAS_MIN, max: CANVAS_MAX, step: 1, label: 'height px' });
+  // Orientation is derived from width/height; switching it swaps them (one undo entry).
+  syncOrientation(); // the restored session may differ from the defaults
+  const orientationBinding = fCanvas.addBinding(canvasView, 'orientation', {
+    label: 'orientation',
+    options: { landscape: 'landscape', portrait: 'portrait' },
+  });
+  orientationBinding.on('change', (ev) => {
+    if ((ev.value === 'portrait') === isPortrait()) return;
+    ui.set({ canvasWidth: P.canvasHeight, canvasHeight: P.canvasWidth }, { label: 'Orientation' });
+  });
+  orientation = orientationBinding;
 
   const actions = pane.addFolder({ title: 'Actions', expanded: false });
   actions.addButton({ title: '▶ Replay  (space)' }).on('click', h.replay);
