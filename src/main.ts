@@ -1,6 +1,6 @@
 import './style.css';
 import { isTyping } from '@kty/tweakpane-plus';
-import { clampCanvasDim, DEFAULTS, initialParams, type ParamKey, type Params } from '@/core/params';
+import { clampCanvasDim, DEFAULTS, initialParams, parseParams, type ParamKey, type Params } from '@/core/params';
 import { PRESETS, surpriseValues } from '@/core/presets';
 import { mulberry32 } from '@/core/random';
 import { Porcelain } from '@/media';
@@ -267,6 +267,23 @@ window.addEventListener('drop', (e) => {
   const file = e.dataTransfer?.files?.[0];
   if (file?.name.toLowerCase().endsWith('.json')) return; // a preset: tweakpane-plus loads it
   loadMedia(porcelain.loadFile(file));
+});
+
+// ⌘V / Ctrl+V: media loads like a drop, "Copy params" text is applied
+window.addEventListener('paste', (e) => {
+  const file = [...(e.clipboardData?.files ?? [])].find((f) => /^(image|video)\//.test(f.type));
+  if (file) {
+    e.preventDefault();
+    loadMedia(porcelain.loadFile(file));
+    return;
+  }
+  if (isTyping(e.target)) return; // text fields paste as usual
+  const text = e.clipboardData?.getData('text/plain').trim() ?? '';
+  if (!text.startsWith('{')) return;
+  e.preventDefault();
+  const params = parseParams(text);
+  if (params) setAndReplay(params, 'Paste params');
+  ui.notify(params ? 'Params pasted' : 'Clipboard is not valid params', 'info');
 });
 
 // the stage changes size with the window and when the panel is hidden (h):

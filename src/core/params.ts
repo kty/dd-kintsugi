@@ -93,6 +93,25 @@ export const CANVAS_MIN = 64;
 export const CANVAS_MAX = 8192;
 export const clampCanvasDim = (v: number) => Math.max(CANVAS_MIN, Math.min(CANVAS_MAX, Math.round(+v || 0)));
 
+const isParamValue = (k: ParamKey, v: unknown): boolean => {
+  if (k === 'mediaFit') return v === 'contain' || v === 'cover';
+  if (k === 'lineColor') return typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v);
+  return typeof v === typeof DEFAULTS[k] && (typeof v !== 'number' || Number.isFinite(v));
+};
+
+/**
+ * Reads "Copy params" text (all params, or a subset). Returns null unless it is a
+ * JSON object in which every key is a known param with a value of the right kind.
+ */
+export function parseParams(text: string): Partial<Params> | null {
+  let json: unknown;
+  try { json = JSON.parse(text); } catch { return null; }
+  if (!json || typeof json !== 'object' || Array.isArray(json)) return null;
+  const entries = Object.entries(json);
+  const valid = entries.length > 0 && entries.every(([k, v]) => Object.hasOwn(DEFAULTS, k) && isParamValue(k as ParamKey, v));
+  return valid ? (json as Partial<Params>) : null;
+}
+
 /** Presets only describe crack shape: these survive a preset switch. */
 const KEEP_ON_PRESET = new Set<ParamKey>([...PLAYBACK_KEYS, ...DRIFT_KEYS, ...CANVAS_KEYS, ...SCENE_3D_KEYS, 'canvasPadding', 'mediaFit', 'mediaScale', 'showLines', 'lineColor']);
 
