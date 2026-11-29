@@ -5,6 +5,11 @@ export const TIPS = {
   // top
   preset: { d: 'Load a saved recipe for the crack shape. Your playback settings stay as they are.' },
 
+  // canvas
+  canvasWidth: { d: 'Width of the picture in pixels. The canvas keeps this size whatever the window size, and is scaled to fit on screen.', hi: 'wider picture, cracks look shorter relative to it', lo: 'narrower picture' },
+  canvasHeight: { d: 'Height of the picture in pixels. The canvas keeps this size whatever the window size, and is scaled to fit on screen.', hi: 'taller picture', lo: 'shorter picture' },
+  orientation: { d: 'Landscape is wider than tall, portrait is taller than wide. Switching swaps width and height.' },
+
   // actions (buttons, keyed by title)
   '▶ Replay  (space)': { d: 'Grow the same cracks again from the first moment of impact.' },
   '🎲 New seed  (r)': { d: 'Same settings, new random roll. You get a different crack pattern of the same kind.' },

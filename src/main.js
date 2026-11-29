@@ -7,6 +7,10 @@ import { attachTips } from './tips.js';
 // ---------------------------------------------------------------------------
 
 const DEFAULTS = {
+  // canvas: fixed render resolution, scaled to fit the window
+  canvasWidth: 1920,
+  canvasHeight: 1080,
+
   seed: 7,
   originX: 0.5,
   originY: 0.5,
@@ -143,7 +147,8 @@ const LOOK_KEYS = new Set(['lineWidth', 'widthFalloff', 'taper', 'widthNoise', '
 const PLAYBACK_KEYS = new Set(['playbackSpeed', 'autoLoop', 'holdSeconds', 'replayOnEdit']);
 const DRIFT_KEYS = new Set(['driftSpeed', 'driftSpread', 'impactFalloff', 'spin', 'depthDrift', 'driftEase', 'driftTime', 'anchorLargest', 'shardEdges']);
 // presets only describe crack shape: these survive a preset switch
-const KEEP_ON_PRESET = [...PLAYBACK_KEYS, ...DRIFT_KEYS, 'mediaFit', 'mediaScale', 'showLines', 'lineColor'];
+const CANVAS_KEYS = new Set(['canvasWidth', 'canvasHeight']);
+const KEEP_ON_PRESET = [...PLAYBACK_KEYS, ...DRIFT_KEYS, ...CANVAS_KEYS, 'mediaFit', 'mediaScale', 'showLines', 'lineColor'];
 const keepOnPreset = () => Object.fromEntries(KEEP_ON_PRESET.map((k) => [k, P[k]]));
 
 const STORAGE_KEY = 'kintsugi-params-v1';
@@ -462,11 +467,25 @@ function endTime() {
   return sim.duration + (sim.shards && sim.shards.releasable ? P.driftTime : 0);
 }
 
+const clampDim = (v) => Math.max(64, Math.min(8192, Math.round(+v || 0)));
+
+// W×H is the logical canvas (sim coordinates), independent of the window.
+// The element is scaled to fit the window; the backing store gets extra
+// resolution (up to 2×) only when the canvas is shown larger than W×H.
+// Returns true when the backing store was reallocated (contents lost).
 function resize() {
-  dpr = Math.min(2, window.devicePixelRatio || 1);
-  W = window.innerWidth; H = window.innerHeight;
-  canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
+  W = clampDim(P.canvasWidth); H = clampDim(P.canvasHeight);
+  const fit = Math.min(window.innerWidth / W, window.innerHeight / H);
+  const cssW = Math.max(1, Math.floor(W * fit)), cssH = Math.max(1, Math.floor(H * fit));
+  canvas.style.width = `${cssW}px`;
+  canvas.style.height = `${cssH}px`;
+  const k = Math.min(2, Math.max(1, fit * (window.devicePixelRatio || 1)));
+  const bw = Math.round(W * k), bh = Math.round(H * k);
+  if (canvas.width === bw && canvas.height === bh && k === dpr) return false;
+  dpr = k;
+  canvas.width = bw; canvas.height = bh;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  return true;
 }
 
 function clear() {
@@ -747,6 +766,30 @@ pane.addBinding(presetState, 'preset', {
   applyValues({ ...DEFAULTS, ...keepOnPreset(), seed: P.seed, ...PRESETS[ev.value] });
 });
 
+const fCanvas = pane.addFolder({ title: 'Canvas' });
+const orientState = { orientation: 'landscape' };
+const syncOrientation = () => { orientState.orientation = P.canvasHeight > P.canvasWidth ? 'portrait' : 'landscape'; };
+syncOrientation();
+fCanvas.addBinding(P, 'canvasWidth', { min: 64, max: 8192, step: 1, label: 'width px' });
+fCanvas.addBinding(P, 'canvasHeight', { min: 64, max: 8192, step: 1, label: 'height px' });
+fCanvas.addBinding(orientState, 'orientation', {
+  label: 'orientation',
+  options: { landscape: 'landscape', portrait: 'portrait' },
+}).on('change', (ev) => {
+  if (suppress) return;
+  const portrait = P.canvasHeight > P.canvasWidth;
+  if ((ev.value === 'portrait') === portrait) return;
+  [P.canvasWidth, P.canvasHeight] = [P.canvasHeight, P.canvasWidth];
+  suppress = true; pane.refresh(); suppress = false;
+  save();
+  applyCanvasSize();
+});
+
+function applyCanvasSize() {
+  resize();
+  regenerate({ replay: P.replayOnEdit });
+}
+
 const actions = pane.addFolder({ title: 'Actions' });
 actions.addButton({ title: '▶ Replay  (space)' }).on('click', replay);
 actions.addButton({ title: '🎲 New seed  (r)' }).on('click', newSeed);
@@ -855,6 +898,15 @@ pane.on('change', (ev) => {
   if (suppress) return;
   const key = ev.target?.key;
   if (!key || !(key in P)) return;
+  if (CANVAS_KEYS.has(key)) {
+    P[key] = clampDim(P[key]);
+    syncOrientation();
+    suppress = true; pane.refresh(); suppress = false;
+    save();
+    clearTimeout(editTimer);
+    editTimer = setTimeout(applyCanvasSize, 120);
+    return;
+  }
   save();
   if (PLAYBACK_KEYS.has(key) || DRIFT_KEYS.has(key)) return;
   if (LOOK_KEYS.has(key)) { redrawToCurrent(); return; }
@@ -866,9 +918,11 @@ function applyValues(vals) {
   suppress = true;
   for (const k in DEFAULTS) P[k] = k in vals ? vals[k] : DEFAULTS[k];
   playbackProxy.slowmo = Math.log2(P.playbackSpeed);
+  syncOrientation();
   pane.refresh();
   suppress = false;
   save();
+  resize();
   replay();
 }
 
@@ -934,8 +988,9 @@ function toast(msg) {
 // ---------------------------------------------------------------------------
 
 canvas.addEventListener('pointerdown', (e) => {
-  P.originX = +(e.clientX / W).toFixed(3);
-  P.originY = +(e.clientY / H).toFixed(3);
+  const r = canvas.getBoundingClientRect();
+  P.originX = +Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)).toFixed(3);
+  P.originY = +Math.min(1, Math.max(0, (e.clientY - r.top) / r.height)).toFixed(3);
   suppress = true; pane.refresh(); suppress = false;
   save();
   replay();
@@ -961,7 +1016,8 @@ window.addEventListener('drop', (e) => {
 let resizeTimer = 0;
 window.addEventListener('resize', () => {
   clearTimeout(resizeTimer);
-  resizeTimer = setTimeout(() => { resize(); regenerate({ replay: false }); }, 150);
+  // window size only changes how the canvas is displayed, not the simulation
+  resizeTimer = setTimeout(() => { if (resize()) redrawToCurrent(); }, 150);
 });
 
 // console access for quick experiments
