@@ -69,17 +69,17 @@ export function createControls(container: HTMLElement, P: Params, state: Control
   });
   const { pane } = ui;
 
-  const fPresets = pane.addFolder({ title: 'Presets' });
+  const fPresets = pane.addFolder({ title: 'Presets', expanded: false });
   ui.addPresets(fPresets);
 
-  const actions = pane.addFolder({ title: 'Actions' });
+  const actions = pane.addFolder({ title: 'Actions', expanded: false });
   actions.addButton({ title: '▶ Replay  (space)' }).on('click', h.replay);
   actions.addButton({ title: '🎲 New seed  (r)' }).on('click', h.newSeed);
   actions.addButton({ title: '✨ Surprise me' }).on('click', h.surprise);
   actions.addButton({ title: '📋 Copy params' }).on('click', h.copyParams);
   ui.addActions(actions);
 
-  const fShape = pane.addFolder({ title: 'Impact' });
+  const fShape = pane.addFolder({ title: 'Impact', expanded: false });
   fShape.addBinding(P, 'seed', { min: 0, max: 99999, step: 1 });
   fShape.addBinding(P, 'originX', { min: 0, max: 1, step: 0.01, label: 'origin x' });
   fShape.addBinding(P, 'originY', { min: 0, max: 1, step: 0.01, label: 'origin y' });
@@ -88,7 +88,7 @@ export function createControls(container: HTMLElement, P: Params, state: Control
   fShape.addBinding(P, 'direction', { min: -180, max: 180, step: 1, label: 'fan direction°' });
   fShape.addBinding(P, 'angleJitter', { min: 0, max: 90, step: 1, label: 'angle jitter°' });
 
-  const fGrowth = pane.addFolder({ title: 'Growth' });
+  const fGrowth = pane.addFolder({ title: 'Growth', expanded: false });
   fGrowth.addBinding(P, 'maxLength', { min: 50, max: 4000, step: 10, label: 'length' });
   fGrowth.addBinding(P, 'lengthFalloff', { min: 0.1, max: 1.2, step: 0.01, label: 'length falloff' });
   fGrowth.addBinding(P, 'speed', { min: 0.5, max: 40, step: 0.5 });
@@ -96,7 +96,7 @@ export function createControls(container: HTMLElement, P: Params, state: Control
   fGrowth.addBinding(P, 'maxDepth', { min: 0, max: 12, step: 1, label: 'max depth' });
   fGrowth.addBinding(P, 'maxCracks', { min: 1, max: 2000, step: 1, label: 'max cracks' });
 
-  const fBranch = pane.addFolder({ title: 'Branching' });
+  const fBranch = pane.addFolder({ title: 'Branching', expanded: false });
   fBranch.addBinding(P, 'branchChance', { min: 0, max: 6, step: 0.05, label: 'amount /100px' });
   fBranch.addBinding(P, 'branchAngle', { min: 0, max: 120, step: 1, label: 'angle°' });
   fBranch.addBinding(P, 'branchAngleJitter', { min: 0, max: 60, step: 1, label: 'angle jitter°' });
@@ -104,7 +104,7 @@ export function createControls(container: HTMLElement, P: Params, state: Control
   fBranch.addBinding(P, 'minBranchSpacing', { min: 0, max: 300, step: 1, label: 'min spacing' });
   fBranch.addBinding(P, 'stopOnHit', { label: 'stop at cracks' });
 
-  const fPath = pane.addFolder({ title: 'Line character' });
+  const fPath = pane.addFolder({ title: 'Line character', expanded: false });
   fPath.addBinding(P, 'stepSize', { min: 1, max: 30, step: 0.5, label: 'step (angularity)' });
   fPath.addBinding(P, 'wander', { min: 0, max: 90, step: 1, label: 'meander°' });
   fPath.addBinding(P, 'wanderWavelength', { min: 20, max: 1500, step: 5, label: 'meander scale' });
@@ -113,7 +113,7 @@ export function createControls(container: HTMLElement, P: Params, state: Control
   fPath.addBinding(P, 'curlVariance', { min: 0, max: 60, step: 0.5, label: 'bend variance' });
   fPath.addBinding(P, 'radialPull', { min: 0, max: 1, step: 0.01, label: 'radial pull' });
 
-  const fLook = pane.addFolder({ title: 'Look' });
+  const fLook = pane.addFolder({ title: 'Look', expanded: false });
   fLook.addBinding(P, 'showLines', { label: 'show lines' });
   fLook.addBinding(P, 'lineColor', { label: 'line color' });
   fLook.addBinding(P, 'lineWidth', { min: 0.25, max: 16, step: 0.05, label: 'width' });
@@ -123,7 +123,7 @@ export function createControls(container: HTMLElement, P: Params, state: Control
   fLook.addBinding(P, 'minWidth', { min: 0.1, max: 4, step: 0.05, label: 'min width' });
   fLook.addBinding(P, 'junctionBlob', { min: 0, max: 6, step: 0.05, label: 'junction pool' });
 
-  const fPorc = pane.addFolder({ title: 'Porcelain & shards' });
+  const fPorc = pane.addFolder({ title: 'Porcelain & shards', expanded: false });
   fPorc.addBinding(state.media, 'file', { readonly: true, label: 'media' });
   fPorc.addButton({ title: '🖼 Load image / video…  (or drop)' }).on('click', h.pickMedia);
   fPorc.addButton({ title: '✕ Clear media' }).on('click', h.clearMedia);
@@ -144,7 +144,7 @@ export function createControls(container: HTMLElement, P: Params, state: Control
   // one undo entry.
   const playback = { slowmo: Math.log2(P.playbackSpeed) };
   let speedDrag: { end(): void } | null = null;
-  const fPlay = pane.addFolder({ title: 'Playback' });
+  const fPlay = pane.addFolder({ title: 'Playback', expanded: false });
   const slowmo = fPlay.addBinding(playback, 'slowmo', { min: -10, max: 3, step: 0.1, label: 'speed', format: fmtSpeed });
   slowmo.on('change', (ev) => {
     speedDrag ??= ui.transaction('speed');
