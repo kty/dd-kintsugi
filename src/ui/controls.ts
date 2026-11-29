@@ -167,6 +167,7 @@ export function createControls(container: HTMLElement, P: Params, state: Control
   fPorc.addBinding(P, 'mediaScale', { min: 0.2, max: 1.5, step: 0.01, label: 'scale' });
   fPorc.addBinding(P, 'driftSpeed', { min: 0, max: 2, step: 0.005, label: 'drift speed' });
   fPorc.addBinding(P, 'driftSpread', { min: 0, max: 180, step: 1, label: 'drift spread°' });
+  fPorc.addBinding(P, 'gravity', { min: 0, max: 0.2, step: 0.001, label: 'gravity' });
   fPorc.addBinding(P, 'impactFalloff', { min: 0, max: 3, step: 0.01, label: 'impact falloff' });
   fPorc.addBinding(P, 'render3d', { label: '3D shards' });
   fPorc.addBinding(P, 'thickness', { min: 0, max: 40, step: 0.5, label: 'thickness' });

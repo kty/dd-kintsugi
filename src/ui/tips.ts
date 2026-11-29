@@ -89,6 +89,7 @@ export const TIPS: Record<string, Tip> = {
   thickness: { d: 'How thick each shard is. You see the edge when a piece tilts.', hi: 'chunky slabs', lo: 'paper-thin pieces' },
   spin: { d: 'How fast shards turn flat on the screen, like a wheel, as they float.', hi: 'pieces spin around', lo: 'shards keep their angle' },
   tumble: { d: 'How fast shards tip over in 3D, showing their edge and back. Only with 3D shards on.', hi: 'pieces flip and tumble', lo: 'pieces stay facing you' },
+  gravity: { d: 'Pulls loose shards down, so they fall like torn cloth instead of floating away.', hi: 'shards drop fast', lo: 'no pull (0 = float in zero gravity)' },
   depthDrift: { d: 'Shards float slightly toward or away from you, so they grow or shrink.', hi: 'strong 3D floating feel', lo: 'everything stays flat' },
   driftEase: { d: 'How gently a shard starts moving once it breaks free, in sim frames.', hi: 'slow, soft start', lo: 'jumps to full speed immediately' },
   anchorLargest: { d: 'Keep the biggest piece fixed in place while everything else drifts off it.' },

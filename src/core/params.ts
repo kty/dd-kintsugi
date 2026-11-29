@@ -61,6 +61,7 @@ export const DEFAULTS = {
   tumble: 3, // deg per 100 sim frames (out-of-plane, 3D only)
   depthDrift: 0.15, // shards float toward / away from camera
   driftEase: 120, // sim frames to reach full drift speed
+  gravity: 0, // downward pull on loose shards (px / sim frame²)
   anchorLargest: false, // keep the biggest piece in place
   shardEdges: true, // shards carry their crack edges
   render3d: true, // three.js slabs instead of the flat canvas
@@ -81,7 +82,7 @@ export const LOOK_KEYS = new Set<ParamKey>([
 ]);
 export const PLAYBACK_KEYS = new Set<ParamKey>(['playbackSpeed', 'autoLoop', 'holdSeconds', 'replayOnEdit']);
 export const DRIFT_KEYS = new Set<ParamKey>([
-  'driftSpeed', 'driftSpread', 'impactFalloff', 'spin', 'tumble', 'depthDrift', 'driftEase', 'anchorLargest', 'shardEdges',
+  'driftSpeed', 'driftSpread', 'impactFalloff', 'spin', 'tumble', 'depthDrift', 'driftEase', 'gravity', 'anchorLargest', 'shardEdges',
 ]);
 
 /** Change the 3D scene itself: rebuild the slabs, keep the simulation. */

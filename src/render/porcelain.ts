@@ -9,7 +9,7 @@ import type { Rect } from '@/media';
 import { junctionRadius, widthAt, type WidthParams } from './width';
 
 export type DriftParams = Pick<Params,
-  'anchorLargest' | 'driftSpeed' | 'driftSpread' | 'impactFalloff' | 'spin' | 'depthDrift' | 'driftEase'>;
+  'anchorLargest' | 'driftSpeed' | 'driftSpread' | 'impactFalloff' | 'spin' | 'depthDrift' | 'driftEase' | 'gravity'>;
 
 export type PorcelainParams = WidthParams & DriftParams & Pick<Params, 'showLines' | 'lineColor' | 'shardEdges'>;
 
@@ -48,10 +48,12 @@ export function driftPose(P: DriftParams, f: Face, t: number): DriftPose {
   const falloff = 1 / (1 + (P.impactFalloff * f.dist) / 250);
   const v = P.driftSpeed * f.energy * falloff;
   const ang = f.baseAng + f.angJit * P.driftSpread * DEG;
+  // gravity: free fall from release, each shard a little heavier or lighter (air drag)
+  const g = P.gravity * (0.85 + 0.375 * (f.energy - 0.6));
   return {
     d,
     x: Math.cos(ang) * v * d,
-    y: Math.sin(ang) * v * d,
+    y: Math.sin(ang) * v * d + 0.5 * g * tau * tau,
     rot: (f.spinR * P.spin * DEG * d) / 100,
     depth: (f.depthR * P.depthDrift * d) / 1000,
   };
@@ -161,7 +163,7 @@ let exitCache: { sh: Shards; key: string; exits: Float64Array } | null = null;
  * back in is not counted as gone.
  */
 export function shardExits(P: DriftParams, sh: Shards, v: ExitView): Float64Array {
-  const key = JSON.stringify([P.anchorLargest, P.driftSpeed, P.driftSpread, P.impactFalloff, P.spin, P.depthDrift, P.driftEase, v]);
+  const key = JSON.stringify([P.anchorLargest, P.driftSpeed, P.driftSpread, P.impactFalloff, P.spin, P.depthDrift, P.driftEase, P.gravity, v]);
   if (exitCache?.sh === sh && exitCache.key === key) return exitCache.exits;
   const outl = shardOutlines(sh);
   const exits = new Float64Array(sh.faces.length).fill(Infinity);
