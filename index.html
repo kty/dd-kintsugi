@@ -1,29 +1,26 @@
 <!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Kintsugi Crack Sim</title>
-  <style>
-    html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
-    canvas { display: block; width: 100vw; height: 100vh; cursor: crosshair; }
-    #pane { position: fixed; top: 8px; right: 8px; width: 300px; max-height: calc(100vh - 16px); overflow-y: auto; }
-    #hint { position: fixed; left: 12px; bottom: 10px; color: #8a8a8a; font: 12px/1.4 ui-monospace, monospace; pointer-events: none; }
-    #drop { position: fixed; inset: 12px; border: 1px dashed #8a8a8a; border-radius: 8px; display: grid; place-items: center; color: #bbb; font: 13px ui-monospace, monospace; background: rgba(0,0,0,.55); opacity: 0; transition: opacity .15s; pointer-events: none; }
-    #drop.on { opacity: 1; }
-    #tip { position: fixed; max-width: 260px; padding: 8px 10px; background: #141414; border: 1px solid #333; border-radius: 6px; color: #ddd; font: 12px/1.45 ui-sans-serif, system-ui, sans-serif; pointer-events: none; opacity: 0; transition: opacity .12s; z-index: 10; }
-    #tip.on { opacity: 1; }
-    #tip .hl { margin-top: 4px; color: #aaa; }
-    #tip b { color: #ddd; font-weight: 600; }
-    #toast { position: fixed; left: 50%; top: 16px; transform: translateX(-50%); background: #fff; color: #000; padding: 6px 12px; font: 12px ui-monospace, monospace; border-radius: 4px; opacity: 0; transition: opacity .2s; pointer-events: none; }
-  </style>
-</head>
-<body>
-  <canvas id="c"></canvas>
-  <div id="pane"></div>
-  <div id="hint">click: new impact point · space: replay · r: new seed · drop image/video: porcelain</div>
-  <div id="drop">drop an image or video: it becomes the porcelain</div>
-  <div id="toast"></div>
-  <script type="module" src="src/main.js"></script>
-</body>
+<html lang="en" class="h-full bg-black">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Kintsugi Crack Sim</title>
+  </head>
+  <body class="h-full overflow-hidden">
+    <canvas id="c" class="block h-screen w-screen cursor-crosshair"></canvas>
+    <div id="pane" class="fixed top-2 right-2 max-h-[calc(100vh-16px)] w-[300px] overflow-y-auto"></div>
+    <div id="hint" class="pointer-events-none fixed bottom-2.5 left-3 font-mono text-xs/[1.4] text-neutral-500">
+      click: new impact point · space: replay · r: new seed · drop image/video: porcelain
+    </div>
+    <div
+      id="drop"
+      class="pointer-events-none fixed inset-3 grid place-items-center rounded-lg border border-dashed border-neutral-500 bg-black/55 font-mono text-[13px] text-neutral-400 opacity-0 transition-opacity duration-150 data-on:opacity-100"
+    >
+      drop an image or video: it becomes the porcelain
+    </div>
+    <div
+      id="toast"
+      class="pointer-events-none fixed top-4 left-1/2 -translate-x-1/2 rounded bg-white px-3 py-1.5 font-mono text-xs text-black opacity-0 transition-opacity duration-200 data-on:opacity-100"
+    ></div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
 </html>

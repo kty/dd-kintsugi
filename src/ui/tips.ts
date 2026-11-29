@@ -1,7 +1,16 @@
 // Plain-language hover help for every control in the pane.
 // d = what it does, hi = turning it up, lo = turning it down.
 
-export const TIPS = {
+export interface Tip {
+  /** what it does */
+  d: string;
+  /** turning it up */
+  hi?: string;
+  /** turning it down */
+  lo?: string;
+}
+
+export const TIPS: Record<string, Tip> = {
   // top
   preset: { d: 'Load a saved recipe for the crack shape. Your playback settings stay as they are.' },
 
@@ -86,49 +95,58 @@ export const TIPS = {
   statShards: { d: 'How many closed pieces broke off and can drift.' },
 };
 
-export function attachTips(pane) {
+/** Structural view of a Tweakpane blade: folders have children, bindings a key, buttons a title. */
+interface BladeLike {
+  element: HTMLElement;
+  children?: BladeLike[];
+  key?: string;
+  title?: string;
+}
+
+const esc = (s: string) => s.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]!);
+
+const tipHtml = (t: Tip) =>
+  `<div>${esc(t.d)}</div>` +
+  (t.hi ? `<div class="mt-1 text-neutral-400"><b class="font-semibold text-neutral-200">↑ higher</b> ${esc(t.hi)}</div>` : '') +
+  (t.lo ? `<div class="mt-1 text-neutral-400"><b class="font-semibold text-neutral-200">↓ lower</b> ${esc(t.lo)}</div>` : '');
+
+export function attachTips(root: BladeLike, container: HTMLElement, tips: Record<string, Tip> = TIPS) {
   const tip = document.createElement('div');
-  tip.id = 'tip';
+  tip.className =
+    'pointer-events-none fixed z-10 max-w-[260px] rounded-md border border-neutral-700 bg-neutral-900 px-2.5 py-2 ' +
+    'font-sans text-xs/[1.45] text-neutral-200 opacity-0 transition-opacity duration-100 data-on:opacity-100';
   document.body.appendChild(tip);
   let timer = 0;
 
-  const html = (t) => {
-    const esc = (s) => s.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]);
-    let out = `<div>${esc(t.d)}</div>`;
-    if (t.hi) out += `<div class="hl"><b>↑ higher</b> ${esc(t.hi)}</div>`;
-    if (t.lo) out += `<div class="hl"><b>↓ lower</b> ${esc(t.lo)}</div>`;
-    return out;
-  };
-
-  const show = (el, t) => {
+  const show = (el: HTMLElement, t: Tip) => {
     clearTimeout(timer);
-    timer = setTimeout(() => {
-      tip.innerHTML = html(t);
+    timer = window.setTimeout(() => {
+      tip.innerHTML = tipHtml(t);
       const r = el.getBoundingClientRect();
       tip.style.right = `${window.innerWidth - r.left + 8}px`;
-      tip.classList.add('on');
+      tip.dataset.on = '';
       const h = tip.offsetHeight;
       tip.style.top = `${Math.max(8, Math.min(window.innerHeight - h - 8, r.top + r.height / 2 - h / 2))}px`;
     }, 120);
   };
-  const hide = () => { clearTimeout(timer); tip.classList.remove('on'); };
+  const hide = () => { clearTimeout(timer); delete tip.dataset.on; };
 
   let attached = 0;
-  const missing = [];
-  const walk = (node) => {
-    for (const api of node.children || []) {
+  const missing: string[] = [];
+  const walk = (node: BladeLike) => {
+    for (const api of node.children ?? []) {
       if (api.children) { walk(api); continue; }
-      const k = api.key ?? api.title;
-      const t = TIPS[k];
+      const k = api.key ?? api.title ?? '';
+      const t = tips[k];
       if (!t) { missing.push(k); continue; }
       attached++;
       api.element.addEventListener('pointerenter', () => show(api.element, t));
       api.element.addEventListener('pointerleave', hide);
     }
   };
-  walk(pane);
+  walk(root);
   if (missing.length) console.warn('tooltips missing for:', missing);
-  document.getElementById('pane').addEventListener('pointerleave', hide);
+  container.addEventListener('pointerleave', hide);
   window.addEventListener('pointerdown', hide, true);
   return { attached, missing };
 }
