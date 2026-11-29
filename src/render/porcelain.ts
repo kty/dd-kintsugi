@@ -7,9 +7,10 @@ import type { Sim } from '@/sim/types';
 import type { Rect } from '@/media';
 import { junctionRadius, widthAt, type WidthParams } from './width';
 
-export type PorcelainParams = WidthParams & Pick<Params,
-  | 'showLines' | 'lineColor' | 'shardEdges' | 'anchorLargest'
-  | 'driftSpeed' | 'driftSpread' | 'impactFalloff' | 'spin' | 'depthDrift' | 'driftEase'>;
+export type DriftParams = Pick<Params,
+  'anchorLargest' | 'driftSpeed' | 'driftSpread' | 'impactFalloff' | 'spin' | 'depthDrift' | 'driftEase'>;
+
+export type PorcelainParams = WidthParams & DriftParams & Pick<Params, 'showLines' | 'lineColor' | 'shardEdges'>;
 
 export interface PorcelainFrame {
   ctx: CanvasRenderingContext2D;
@@ -22,20 +23,42 @@ export interface PorcelainFrame {
   t: number;
 }
 
-const isReleased = (P: PorcelainParams, f: Face, t: number) => f.release <= t && !(P.anchorLargest && f.largest);
+export const isReleased = (P: DriftParams, f: Face, t: number) => f.release <= t && !(P.anchorLargest && f.largest);
 
-function applyShardTransform(ctx: CanvasRenderingContext2D, P: PorcelainParams, f: Face, t: number) {
+export interface DriftPose {
+  /** eased distance travelled (sim frames at full speed) */
+  d: number;
+  /** offset from rest, canvas px (y down) */
+  x: number;
+  y: number;
+  /** in-plane rotation, radians, clockwise on screen */
+  rot: number;
+  /** relative size change from floating toward (+) / away from (-) the viewer */
+  depth: number;
+}
+
+/** Where a released shard has drifted to by time t. Shared by the 2D and 3D renderers. */
+export function driftPose(P: DriftParams, f: Face, t: number): DriftPose {
   const tau = t - f.release;
   const ramp = Math.max(1, P.driftEase);
   const d = tau < ramp ? (tau * tau) / (2 * ramp) : tau - ramp / 2; // ease in, then constant velocity
   const falloff = 1 / (1 + (P.impactFalloff * f.dist) / 250);
   const v = P.driftSpeed * f.energy * falloff;
   const ang = f.baseAng + f.angJit * P.driftSpread * DEG;
-  const ox = Math.cos(ang) * v * d, oy = Math.sin(ang) * v * d;
-  const rot = (f.spinR * P.spin * DEG * d) / 100;
-  const sc = Math.min(3, Math.max(0.3, 1 + (f.depthR * P.depthDrift * d) / 1000));
-  ctx.translate(f.cx + ox, f.cy + oy);
-  ctx.rotate(rot);
+  return {
+    d,
+    x: Math.cos(ang) * v * d,
+    y: Math.sin(ang) * v * d,
+    rot: (f.spinR * P.spin * DEG * d) / 100,
+    depth: (f.depthR * P.depthDrift * d) / 1000,
+  };
+}
+
+function applyShardTransform(ctx: CanvasRenderingContext2D, P: PorcelainParams, f: Face, t: number) {
+  const p = driftPose(P, f, t);
+  const sc = Math.min(3, Math.max(0.3, 1 + p.depth));
+  ctx.translate(f.cx + p.x, f.cy + p.y);
+  ctx.rotate(p.rot);
   ctx.scale(sc, sc);
   ctx.translate(-f.cx, -f.cy);
 }

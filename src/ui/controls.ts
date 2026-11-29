@@ -3,7 +3,7 @@
 // params object and reports rebuild work and button presses through handlers.
 
 import { createPane, type KeysConfig } from '@kty/tweakpane-plus';
-import { CANVAS_KEYS, CANVAS_MAX, CANVAS_MIN, DEFAULTS, DRIFT_KEYS, LOOK_KEYS, PANE_ID, PLAYBACK_KEYS, presetPatch, type ParamKey, type Params } from '@/core/params';
+import { CANVAS_KEYS, CANVAS_MAX, CANVAS_MIN, DEFAULTS, DRIFT_KEYS, LOOK_KEYS, PANE_ID, PLAYBACK_KEYS, presetPatch, SCENE_3D_KEYS, type ParamKey, type Params } from '@/core/params';
 import { PRESETS } from '@/core/presets';
 import { attachTips } from './tips';
 
@@ -29,6 +29,8 @@ export interface ControlsHandlers {
   redraw(): void;
   /** Only how the canvas sits on screen changed (padding): refit it. */
   layout(): void;
+  /** 3D on/off or slab geometry changed: rebuild the 3D scene. */
+  rebuild3D(): void;
   onPlaybackSpeed(): void;
   replay(): void;
   newSeed(): void;
@@ -68,6 +70,7 @@ export function createControls(container: HTMLElement, P: Params, state: Control
     else if (k === 'canvasPadding') keys[k] = { presets: false, effect: () => h.layout() };
     else if (CANVAS_KEYS.has(k)) keys[k] = { presets: false, effect: (p, ks) => { syncOrientation(); rebuild(p, ks); }, covers: [redraw] };
     else if (DRIFT_KEYS.has(k)) keys[k] = {}; // read every frame, nothing to rebuild
+    else if (SCENE_3D_KEYS.has(k)) keys[k] = { effect: () => h.rebuild3D() };
     else if (LOOK_KEYS.has(k)) keys[k] = { effect: redraw };
     else keys[k] = { effect: rebuild, covers: [redraw] };
   }
@@ -165,7 +168,10 @@ export function createControls(container: HTMLElement, P: Params, state: Control
   fPorc.addBinding(P, 'driftSpeed', { min: 0, max: 2, step: 0.005, label: 'drift speed' });
   fPorc.addBinding(P, 'driftSpread', { min: 0, max: 180, step: 1, label: 'drift spread°' });
   fPorc.addBinding(P, 'impactFalloff', { min: 0, max: 3, step: 0.01, label: 'impact falloff' });
+  fPorc.addBinding(P, 'render3d', { label: '3D shards' });
+  fPorc.addBinding(P, 'thickness', { min: 0, max: 40, step: 0.5, label: 'thickness' });
   fPorc.addBinding(P, 'spin', { min: 0, max: 60, step: 0.1, label: 'spin°/100f' });
+  fPorc.addBinding(P, 'tumble', { min: 0, max: 60, step: 0.1, label: 'tumble°/100f' });
   fPorc.addBinding(P, 'depthDrift', { min: 0, max: 2, step: 0.01, label: 'depth drift' });
   fPorc.addBinding(P, 'driftEase', { min: 1, max: 600, step: 1, label: 'ease-in (f)' });
   fPorc.addBinding(P, 'driftTime', { min: 0, max: 6000, step: 10, label: 'drift time (f)' });

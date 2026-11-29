@@ -6,6 +6,7 @@ import { mulberry32 } from '@/core/random';
 import { Porcelain } from '@/media';
 import { LineRenderer } from '@/render/lines';
 import { renderPorcelain } from '@/render/porcelain';
+import { Porcelain3D } from '@/render/porcelain3d';
 import { resetWidths } from '@/render/width';
 import { buildShards } from '@/sim/shards';
 import { simulate } from '@/sim/simulate';
@@ -31,6 +32,11 @@ const porcelain = new Porcelain(() => {
   state.media.file = porcelain.name || '—';
   replay();
 });
+
+// 3D porcelain: the 2D canvas becomes a transparent line layer, used as a texture
+const p3d = new Porcelain3D(canvas);
+const use3D = () => porcelain.loaded && P.render3d;
+let linesT = -1; // sim time the line layer was last drawn up to
 
 let sim: Sim | null = null;
 let playT = 0;
@@ -61,6 +67,7 @@ function resize(): boolean {
   canvas.style.width = `${Math.max(1, Math.floor(view.W * fit))}px`;
   canvas.style.height = `${Math.max(1, Math.floor(view.H * fit))}px`;
   const k = Math.min(2, Math.max(1, fit * (window.devicePixelRatio || 1)));
+  p3d.resize(view.W, view.H, k, canvas.style.width, canvas.style.height);
   const bw = Math.round(view.W * k), bh = Math.round(view.H * k);
   if (canvas.width === bw && canvas.height === bh && k === view.dpr) return false;
   view.dpr = k;
@@ -71,9 +78,23 @@ function resize(): boolean {
 }
 
 function clear() {
-  ctx.fillStyle = '#000';
-  ctx.fillRect(0, 0, view.W, view.H);
+  if (use3D()) ctx.clearRect(0, 0, view.W, view.H);
+  else { ctx.fillStyle = '#000'; ctx.fillRect(0, 0, view.W, view.H); }
   lines.reset(sim);
+  linesT = -1;
+}
+
+function build3D() {
+  if (!sim || !use3D()) return;
+  p3d.build(sim.shards, porcelain.el, porcelain.rect(P, view.W, view.H), { thickness: P.thickness, seed: P.seed });
+}
+
+// display-only size change (stage resized, padding edited); a reallocated
+// backing store also needs a fresh 3D line texture
+function refit() {
+  if (!resize()) return;
+  redrawToCurrent();
+  build3D();
 }
 
 function regenerate({ replay }: { replay: boolean }) {
@@ -87,6 +108,7 @@ function regenerate({ replay }: { replay: boolean }) {
     statShards: sim.shards?.releasable ?? 0,
   });
   clear();
+  build3D();
   if (replay) { playT = 0; holdUntil = 0; }
   else { playT = endTime(); if (!porcelain.loaded) lines.drawUpTo(sim, playT); }
 }
@@ -96,7 +118,7 @@ function replay() { regenerate({ replay: true }); }
 function redrawToCurrent() {
   if (!sim) return;
   resetWidths(sim.cracks);
-  if (porcelain.loaded) return; // redrawn every frame anyway
+  if (porcelain.loaded) { if (use3D()) clear(); return; } // redrawn every frame anyway
   clear();
   lines.drawUpTo(sim, playT);
 }
@@ -110,6 +132,14 @@ function drawPorcelainFrame(sim: Sim) {
     return;
   }
   renderPorcelain({ ctx, P, sim, source: porcelain.el, rect, width: view.W, height: view.H, t: playT });
+}
+
+function draw3DFrame(sim: Sim) {
+  // lines grow on the (transparent) 2D canvas, uploaded only while they change
+  const dirty = linesT < sim.duration && playT !== linesT;
+  if (dirty) { lines.drawUpTo(sim, playT); linesT = playT; }
+  p3d.update(playT, P);
+  p3d.render(dirty);
 }
 
 let lastNow = 0;
@@ -127,7 +157,9 @@ function frame(now: number) {
     } else if (P.autoLoop && now > holdUntil) {
       setAndReplay({ seed: (P.seed + 1) % 100000 }, 'Auto loop');
     }
-    if (porcelain.loaded && sim) drawPorcelainFrame(sim);
+    p3d.setVisible(use3D());
+    if (use3D()) draw3DFrame(sim);
+    else if (porcelain.loaded) drawPorcelainFrame(sim);
   }
   requestAnimationFrame(frame);
 }
@@ -187,7 +219,8 @@ const { ui, tipInfo } = createControls($('pane'), P, state, {
     editTimer = window.setTimeout(() => regenerate({ replay: P.replayOnEdit }), P.replayOnEdit ? 120 : 0);
   },
   redraw: redrawToCurrent,
-  layout: () => { if (resize()) redrawToCurrent(); },
+  layout: refit,
+  rebuild3D() { clear(); build3D(); },
   onPlaybackSpeed() {
     // finished already? replay so the new speed is visible right away
     if (sim && playT >= endTime()) {
@@ -238,7 +271,7 @@ window.addEventListener('drop', (e) => {
 
 // the stage changes size with the window and when the panel is hidden (h):
 // that only changes how the canvas is displayed, not the simulation
-new ResizeObserver(() => { if (resize()) redrawToCurrent(); }).observe(stage);
+new ResizeObserver(refit).observe(stage);
 
 // console access for quick experiments
 Object.assign(window, {
@@ -250,6 +283,7 @@ Object.assign(window, {
     clearMedia: () => porcelain.clear(),
     tipInfo,
     ui,
+    p3d,
     get shards() { return sim?.shards; },
     set: (vals: Partial<Params>) => ui.set(vals, { label: 'Console' }),
   },

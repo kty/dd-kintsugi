@@ -8,7 +8,7 @@
   <body class="flex h-full overflow-hidden">
     <!-- stage: the canvas is fitted inside it, minus the canvas padding; clicks in the padding snap to the canvas edge -->
     <main id="stage" class="relative grid min-w-0 flex-1 cursor-crosshair place-items-center overflow-hidden">
-      <canvas id="c" class="block bg-black"></canvas>
+      <canvas id="c" class="[grid-area:1/1] block bg-black"></canvas>
       <div id="hint" class="pointer-events-none absolute bottom-0.5 left-2 font-mono text-[11px]/[1.4] text-neutral-500">
         click: new impact point · space: replay · r: new seed · ⌘Z: undo · h: hide panel · drop image/video: porcelain
       </div>

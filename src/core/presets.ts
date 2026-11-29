@@ -51,7 +51,7 @@ export const PRESETS: Record<string, Partial<Params>> = {
     ...STARBURST, originX: 0.37, originY: 0.815,
     showLines: false, lineColor: '#000000',
     mediaFit: 'cover', mediaScale: 1.43,
-    driftSpeed: 0, driftSpread: 0, impactFalloff: 0, spin: 0.7, depthDrift: 0.09,
+    driftSpeed: 0, driftSpread: 0, impactFalloff: 0, spin: 0.7, tumble: 0.6, depthDrift: 0.09,
     driftEase: 120, driftTime: 6000, anchorLargest: false, shardEdges: true,
   },
   // two gold cracks from the left edge, dense branching, shards drift slowly apart

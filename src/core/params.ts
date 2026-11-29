@@ -57,12 +57,15 @@ export const DEFAULTS = {
   driftSpeed: 0.08, // px per sim frame
   driftSpread: 25, // deg of randomness around "away from impact"
   impactFalloff: 0.6, // far shards get less push
-  spin: 4, // deg per 100 sim frames
+  spin: 4, // deg per 100 sim frames (in-plane)
+  tumble: 3, // deg per 100 sim frames (out-of-plane, 3D only)
   depthDrift: 0.15, // shards float toward / away from camera
   driftEase: 120, // sim frames to reach full drift speed
   driftTime: 900, // sim frames shards keep drifting after the last crack
   anchorLargest: false, // keep the biggest piece in place
   shardEdges: true, // shards carry their crack edges
+  render3d: true, // three.js slabs instead of the flat canvas
+  thickness: 5, // shard slab thickness (px, 3D only)
 
   // playback
   playbackSpeed: 0.25, // sim frames per 1/60 s (log slider in the GUI)
@@ -79,8 +82,11 @@ export const LOOK_KEYS = new Set<ParamKey>([
 ]);
 export const PLAYBACK_KEYS = new Set<ParamKey>(['playbackSpeed', 'autoLoop', 'holdSeconds', 'replayOnEdit']);
 export const DRIFT_KEYS = new Set<ParamKey>([
-  'driftSpeed', 'driftSpread', 'impactFalloff', 'spin', 'depthDrift', 'driftEase', 'driftTime', 'anchorLargest', 'shardEdges',
+  'driftSpeed', 'driftSpread', 'impactFalloff', 'spin', 'tumble', 'depthDrift', 'driftEase', 'driftTime', 'anchorLargest', 'shardEdges',
 ]);
+
+/** Change the 3D scene itself: rebuild the slabs, keep the simulation. */
+export const SCENE_3D_KEYS = new Set<ParamKey>(['render3d', 'thickness']);
 
 export const CANVAS_KEYS = new Set<ParamKey>(['canvasWidth', 'canvasHeight']);
 export const CANVAS_MIN = 64;
@@ -88,7 +94,7 @@ export const CANVAS_MAX = 8192;
 export const clampCanvasDim = (v: number) => Math.max(CANVAS_MIN, Math.min(CANVAS_MAX, Math.round(+v || 0)));
 
 /** Presets only describe crack shape: these survive a preset switch. */
-const KEEP_ON_PRESET = new Set<ParamKey>([...PLAYBACK_KEYS, ...DRIFT_KEYS, ...CANVAS_KEYS, 'canvasPadding', 'mediaFit', 'mediaScale', 'showLines', 'lineColor']);
+const KEEP_ON_PRESET = new Set<ParamKey>([...PLAYBACK_KEYS, ...DRIFT_KEYS, ...CANVAS_KEYS, ...SCENE_3D_KEYS, 'canvasPadding', 'mediaFit', 'mediaScale', 'showLines', 'lineColor']);
 
 /**
  * A built-in preset as a patch: every shape param it doesn't name goes back to

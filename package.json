@@ -11,12 +11,14 @@
   },
   "dependencies": {
     "@kty/tweakpane-plus": "github:kty/tweakpane-plus#v0.1.0",
+    "three": "^0.170.0",
     "tweakpane": "^4.0.5"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.5",
     "@tweakpane/core": "^2.0.5",
     "@types/node": "^26.6.11",
+    "@types/three": "^0.170.0",
     "tailwindcss": "^4.3.5",
     "typescript": "^7.0.2",
     "vite": "^8.4.0"
