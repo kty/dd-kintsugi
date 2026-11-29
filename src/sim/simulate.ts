@@ -22,7 +22,9 @@ export interface SimResult {
   boundaryPts: Point[];
 }
 
-interface Hit { t: number; u: number; seg: Seg }
+// pass = crossing that must not stop the crack (own recent segments, parent/child near the
+// branch point) but still has to become a graph node, or shard outlines self-intersect
+interface Hit { t: number; u: number; seg: Seg; pass: boolean }
 
 const CELL = 24;
 const MAX_T = 6000;
@@ -109,16 +111,16 @@ export function simulate(P: SimParams, W: number, H: number, B: Bounds): SimResu
       const arr = grid.get(cellKey(cx, cy));
       if (!arr) continue;
       for (const s of arr) {
-        if (s.c === c && s.idx >= c.segCount - 3) continue;
         if ((s.ax === px && s.ay === py) || (s.bx === px && s.by === py)) continue;
-        if (seen.has(s) || related(c, s)) continue;
+        if (seen.has(s)) continue;
         seen.add(s);
+        const pass = (s.c === c && s.idx >= c.segCount - 3) || related(c, s);
         const sx = s.bx - s.ax, sy = s.by - s.ay;
         const den = rx * sy - ry * sx;
         if (Math.abs(den) < 1e-9) continue;
         const t = ((s.ax - px) * sy - (s.ay - py) * sx) / den;
         const u = ((s.ax - px) * ry - (s.ay - py) * rx) / den;
-        if (t > 1e-6 && t <= 1 && u >= 0 && u <= 1) hits.push({ t, u, seg: s });
+        if (t > 1e-6 && t <= 1 && u >= 0 && u <= 1) hits.push({ t, u, seg: s, pass });
       }
     }
     return hits.sort((a, b) => a.t - b.t);
@@ -142,8 +144,9 @@ export function simulate(P: SimParams, W: number, H: number, B: Bounds): SimResu
 
     const hits = findHits(c, c.x, c.y, qx, qy);
     let hit: Hit | null = null;
-    if (P.stopOnHit && hits.length) {
-      hit = hits[0]!;
+    const stop = P.stopOnHit ? hits.find((h) => !h.pass) : undefined;
+    if (stop) {
+      hit = stop;
       frac = hit.t;
       nx = c.x + (qx - c.x) * frac;
       ny = c.y + (qy - c.y) * frac;
@@ -162,16 +165,14 @@ export function simulate(P: SimParams, W: number, H: number, B: Bounds): SimResu
       ax: c.x, ay: c.y, bx: nx, by: ny, c, idx: c.segCount, sA: c.s, sB: c.s + len,
       t0: c.t0 + c.s / c.speed, t1: c.t0 + (c.s + len) / c.speed, drawn: 0, splits: [],
     };
-    // record junctions so shards can be extracted later
-    if (hit) {
-      hit.seg.splits.push({ u: hit.u, x: nx, y: ny });
-    } else if (!P.stopOnHit) {
-      for (const hh of hits) {
-        if (hh.t >= frac) break;
-        const pt = { x: c.x + (qx - c.x) * hh.t, y: c.y + (qy - c.y) * hh.t };
-        seg.splits.push({ u: hh.t / frac, ...pt });
-        hh.seg.splits.push({ u: hh.u, ...pt });
-      }
+    // record junctions so shards can be extracted later: the stopping hit, plus every
+    // crossing passed through on the way (all of them when cracks don't stop on hits)
+    if (hit) hit.seg.splits.push({ u: hit.u, x: nx, y: ny });
+    for (const hh of hits) {
+      if (hh.t >= frac) break;
+      const pt = { x: c.x + (qx - c.x) * hh.t, y: c.y + (qy - c.y) * hh.t };
+      seg.splits.push({ u: hh.t / frac, ...pt });
+      hh.seg.splits.push({ u: hh.u, ...pt });
     }
     c.segCount++;
     insertSeg(seg);

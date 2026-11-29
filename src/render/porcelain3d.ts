@@ -18,7 +18,7 @@ import * as THREE from 'three';
 import type { Params } from '@/core/params';
 import { DEG, gauss, mulberry32 } from '@/core/random';
 import type { Rect } from '@/media';
-import type { Face, Shards } from '@/sim/shards';
+import { simplePolygons, type Face, type Shards } from '@/sim/shards';
 import { driftPose, isReleased, type DriftParams } from './porcelain';
 
 const FOV = 30;
@@ -29,7 +29,7 @@ export interface Shard3D {
   f: Face;
   obj: THREE.Group;
   geo: THREE.ExtrudeGeometry;
-  /** outline in local (centroid-relative, y-up) coords */
+  /** main outline (simple polygon) in local (centroid-relative, y-up) coords */
   poly: THREE.Vector2[];
   tumbleR: number;
   tiltAxis: THREE.Vector3;
@@ -153,10 +153,15 @@ export class Porcelain3D {
 
     for (const f of sh.faces) {
       const toLocal = (p: { x: number; y: number }) => new THREE.Vector2(p.x - f.cx, f.cy - p.y);
-      const poly = f.pts.map(toLocal);
-      const shape = new THREE.Shape(poly);
-      for (const hole of f.holes) shape.holes.push(new THREE.Path(hole.map(toLocal)));
-      const geo = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: false, curveSegments: 1 });
+      const polys = simplePolygons(f);
+      if (!polys.length) continue;
+      const shapes = polys.map((p) => {
+        const shape = new THREE.Shape(p.outer.map(toLocal));
+        for (const hole of p.holes) shape.holes.push(new THREE.Path(hole.map(toLocal)));
+        return shape;
+      });
+      const poly = polys[0]!.outer.map(toLocal);
+      const geo = new THREE.ExtrudeGeometry(shapes, { depth, bevelEnabled: false, curveSegments: 1 });
       geo.translate(0, 0, -depth); // front cap at z = 0
       splitCaps(geo);
       setMediaUVs(geo, f, rect);
@@ -205,16 +210,18 @@ export class Porcelain3D {
   }
 }
 
-// ExtrudeGeometry puts both caps in group 0 (bottom faces, then top faces, same
-// count). Split them so the back can get its own material.
+// ExtrudeGeometry emits a [caps, sides] group pair per shape; caps hold the
+// bottom faces then the top faces, same count. Split them so the back can get
+// its own material.
 function splitCaps(geo: THREE.BufferGeometry) {
-  const [caps, sides] = geo.groups;
-  if (!caps || !sides) return;
-  const half = caps.count / 2;
+  const groups = geo.groups.slice();
   geo.clearGroups();
-  geo.addGroup(caps.start, half, 2); // bottom = back (z = -depth)
-  geo.addGroup(caps.start + half, half, 0); // top = front (z = 0)
-  geo.addGroup(sides.start, sides.count, 1);
+  for (const g of groups) {
+    if (g.materialIndex !== 0) { geo.addGroup(g.start, g.count, 1); continue; }
+    const half = g.count / 2;
+    geo.addGroup(g.start, half, 2); // bottom = back (z = -depth)
+    geo.addGroup(g.start + half, half, 0); // top = front (z = 0)
+  }
 }
 
 function setMediaUVs(geo: THREE.BufferGeometry, f: Face, r: Rect) {

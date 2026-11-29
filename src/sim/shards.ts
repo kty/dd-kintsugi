@@ -252,3 +252,69 @@ function pointInPoly(x: number, y: number, pts: Point[]): boolean {
   }
   return inside;
 }
+
+// ---------------------------------------------------------------------------
+// Simple polygons for triangulation / physics
+// ---------------------------------------------------------------------------
+
+export interface SimplePolygon { outer: Point[]; holes: Point[][] }
+
+function signedArea(pts: Point[]): number {
+  let a = 0;
+  for (let i = 0; i < pts.length; i++) {
+    const p = pts[i]!, q = pts[(i + 1) % pts.length]!;
+    a += p.x * q.y - q.x * p.y;
+  }
+  return a / 2;
+}
+
+// A face's boundary walk is not a simple polygon: dead-end cracks inside the
+// face make it run out and back along the same nodes (zero-width spikes), and
+// an island hanging off a crack shows up as a loop reached through such a
+// spike. Cut the walk into simple loops wherever it revisits a node (nodes are
+// shared objects, so identity is exact); spikes collapse into 2-point loops
+// and are dropped.
+function splitLoops(ring: Point[]): Point[][] {
+  const loops: Point[][] = [];
+  const stack: Point[] = [];
+  const at = new Map<Point, number>();
+  for (const p of ring) {
+    const i = at.get(p);
+    if (i !== undefined) {
+      const loop = stack.splice(i);
+      for (const q of loop) at.delete(q);
+      loops.push(loop);
+    }
+    at.set(p, stack.length);
+    stack.push(p);
+  }
+  loops.push(stack);
+  return loops.filter((l) => l.length >= 3 && Math.abs(signedArea(l)) > 0.01);
+}
+
+/**
+ * The face as simple polygons (outer ring + holes, no repeated vertices), in
+ * the face's own winding. Islands reached through dead-end cracks become holes.
+ */
+export function simplePolygons(f: Face): SimplePolygon[] {
+  const outers: Point[][] = [];
+  const holes: Point[][] = [];
+  // bounded faces wind positive (y-down); hole rings arrive wound the other way
+  for (const loop of splitLoops(f.pts)) (signedArea(loop) > 0 ? outers : holes).push(loop);
+  for (const ring of f.holes) for (const loop of splitLoops(ring)) (signedArea(loop) < 0 ? holes : outers).push(loop);
+
+  const polys = outers.map((outer) => ({ outer, holes: [] as Point[][], area: signedArea(outer) }));
+  polys.sort((a, b) => a.area - b.area); // smallest container wins
+  for (const h of holes) {
+    const onOuter = new Set<Point>();
+    const host = polys.find((p) => {
+      onOuter.clear();
+      for (const q of p.outer) onOuter.add(q);
+      // test a hole vertex the outer ring doesn't share (they can touch at a pinch)
+      const probe = h.find((q) => !onOuter.has(q)) ?? h[0]!;
+      return pointInPoly(probe.x, probe.y, p.outer);
+    });
+    host?.holes.push(h);
+  }
+  return polys.map(({ outer, holes }) => ({ outer, holes }));
+}
