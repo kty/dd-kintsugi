@@ -91,7 +91,6 @@ export const TIPS: Record<string, Tip> = {
   tumble: { d: 'How fast shards tip over in 3D, showing their edge and back. Only with 3D shards on.', hi: 'pieces flip and tumble', lo: 'pieces stay facing you' },
   depthDrift: { d: 'Shards float slightly toward or away from you, so they grow or shrink.', hi: 'strong 3D floating feel', lo: 'everything stays flat' },
   driftEase: { d: 'How gently a shard starts moving once it breaks free, in sim frames.', hi: 'slow, soft start', lo: 'jumps to full speed immediately' },
-  driftTime: { d: 'How long shards keep floating after the last crack forms, in sim frames.', hi: 'a long floating tail', lo: 'stops soon after cracking ends' },
   anchorLargest: { d: 'Keep the biggest piece fixed in place while everything else drifts off it.' },
   shardEdges: { d: 'Loose shards carry their crack lines with them. Off: lines stay only where the porcelain is still whole.' },
 

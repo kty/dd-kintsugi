@@ -61,7 +61,6 @@ export const DEFAULTS = {
   tumble: 3, // deg per 100 sim frames (out-of-plane, 3D only)
   depthDrift: 0.15, // shards float toward / away from camera
   driftEase: 120, // sim frames to reach full drift speed
-  driftTime: 900, // sim frames shards keep drifting after the last crack
   anchorLargest: false, // keep the biggest piece in place
   shardEdges: true, // shards carry their crack edges
   render3d: true, // three.js slabs instead of the flat canvas
@@ -82,7 +81,7 @@ export const LOOK_KEYS = new Set<ParamKey>([
 ]);
 export const PLAYBACK_KEYS = new Set<ParamKey>(['playbackSpeed', 'autoLoop', 'holdSeconds', 'replayOnEdit']);
 export const DRIFT_KEYS = new Set<ParamKey>([
-  'driftSpeed', 'driftSpread', 'impactFalloff', 'spin', 'tumble', 'depthDrift', 'driftEase', 'driftTime', 'anchorLargest', 'shardEdges',
+  'driftSpeed', 'driftSpread', 'impactFalloff', 'spin', 'tumble', 'depthDrift', 'driftEase', 'anchorLargest', 'shardEdges',
 ]);
 
 /** Change the 3D scene itself: rebuild the slabs, keep the simulation. */
@@ -99,6 +98,9 @@ const isParamValue = (k: ParamKey, v: unknown): boolean => {
   return typeof v === typeof DEFAULTS[k] && (typeof v !== 'number' || Number.isFinite(v));
 };
 
+/** Params that no longer exist: ignored in older "Copy params" text. */
+const REMOVED_KEYS = new Set(['driftTime']);
+
 /**
  * Reads "Copy params" text (all params, or a subset). Returns null unless it is a
  * JSON object in which every key is a known param with a value of the right kind.
@@ -107,9 +109,9 @@ export function parseParams(text: string): Partial<Params> | null {
   let json: unknown;
   try { json = JSON.parse(text); } catch { return null; }
   if (!json || typeof json !== 'object' || Array.isArray(json)) return null;
-  const entries = Object.entries(json);
+  const entries = Object.entries(json).filter(([k]) => !REMOVED_KEYS.has(k));
   const valid = entries.length > 0 && entries.every(([k, v]) => Object.hasOwn(DEFAULTS, k) && isParamValue(k as ParamKey, v));
-  return valid ? (json as Partial<Params>) : null;
+  return valid ? (Object.fromEntries(entries) as Partial<Params>) : null;
 }
 
 /** Presets only describe crack shape: these survive a preset switch. */

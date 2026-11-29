@@ -52,7 +52,7 @@ export const PRESETS: Record<string, Partial<Params>> = {
     showLines: false, lineColor: '#000000',
     mediaFit: 'cover', mediaScale: 1.43,
     driftSpeed: 0, driftSpread: 0, impactFalloff: 0, spin: 0.7, tumble: 0.6, depthDrift: 0.09,
-    driftEase: 120, driftTime: 6000, anchorLargest: false, shardEdges: true,
+    driftEase: 120, anchorLargest: false, shardEdges: true,
   },
   // two gold cracks from the left edge, dense branching, shards drift slowly apart
   'Gold veins': {
@@ -66,7 +66,7 @@ export const PRESETS: Record<string, Partial<Params>> = {
     showLines: true, lineColor: '#f4c867',
     mediaFit: 'cover', mediaScale: 1.43,
     driftSpeed: 0.065, driftSpread: 0, impactFalloff: 0, spin: 0.7, depthDrift: 0.09,
-    driftEase: 120, driftTime: 6000, anchorLargest: false, shardEdges: true,
+    driftEase: 120, anchorLargest: false, shardEdges: true,
   },
   'Pyrex arcs': {
     originX: 0.2, originY: 0.8,

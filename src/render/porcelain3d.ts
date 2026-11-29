@@ -16,10 +16,10 @@
 
 import * as THREE from 'three';
 import type { Params } from '@/core/params';
-import { DEG, gauss, mulberry32 } from '@/core/random';
+import { DEG } from '@/core/random';
 import type { Rect } from '@/media';
 import { simplePolygons, type Face, type Shards } from '@/sim/shards';
-import { driftPose, isReleased, type DriftParams } from './porcelain';
+import { driftPose, isReleased, tumbleOf, type DriftParams } from './porcelain';
 
 const FOV = 30;
 
@@ -172,11 +172,10 @@ export class Porcelain3D {
       obj.position.set(f.cx, -f.cy, 0);
       this.scene.add(obj);
 
-      const rng = mulberry32((opts.seed * 131 + f.id * 7919 + 3) | 0);
-      const axisAng = rng() * Math.PI * 2;
+      const { axisAng, rate } = tumbleOf(opts.seed, f);
       this.shards.push({
         f, obj, geo, poly,
-        tumbleR: gauss(rng),
+        tumbleR: rate,
         tiltAxis: new THREE.Vector3(Math.cos(axisAng), Math.sin(axisAng), 0),
         pos: obj.position,
         quat: obj.quaternion,
@@ -185,10 +184,11 @@ export class Porcelain3D {
   }
 
   /** Same drift model as the 2D renderer, plus z translation and out-of-plane tumble. */
-  update(t: number, P: Porcelain3DParams): void {
+  update(t: number, P: Porcelain3DParams, exits: Float64Array): void {
     const D = this.camDist;
     for (const s of this.shards) {
       const f = s.f;
+      s.obj.visible = t < exits[f.id]!;
       if (!isReleased(P, f, t)) {
         s.pos.set(f.cx, -f.cy, 0);
         s.quat.identity();

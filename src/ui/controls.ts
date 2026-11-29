@@ -174,7 +174,6 @@ export function createControls(container: HTMLElement, P: Params, state: Control
   fPorc.addBinding(P, 'tumble', { min: 0, max: 60, step: 0.1, label: 'tumble°/100f' });
   fPorc.addBinding(P, 'depthDrift', { min: 0, max: 2, step: 0.01, label: 'depth drift' });
   fPorc.addBinding(P, 'driftEase', { min: 1, max: 600, step: 1, label: 'ease-in (f)' });
-  fPorc.addBinding(P, 'driftTime', { min: 0, max: 6000, step: 10, label: 'drift time (f)' });
   fPorc.addBinding(P, 'anchorLargest', { label: 'anchor largest' });
   fPorc.addBinding(P, 'shardEdges', { label: 'shard edges' });
 

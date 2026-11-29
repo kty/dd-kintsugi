@@ -5,7 +5,7 @@ import { PRESETS, surpriseValues } from '@/core/presets';
 import { mulberry32 } from '@/core/random';
 import { Porcelain } from '@/media';
 import { LineRenderer } from '@/render/lines';
-import { renderPorcelain } from '@/render/porcelain';
+import { renderPorcelain, settleTime, shardExits, type ExitView } from '@/render/porcelain';
 import { Porcelain3D } from '@/render/porcelain3d';
 import { resetWidths } from '@/render/width';
 import { buildShards } from '@/sim/shards';
@@ -47,8 +47,15 @@ const state: ControlsState = {
   media: { file: '—' },
 };
 
-// sim time at which everything stops moving
-const endTime = () => (sim ? sim.duration + (sim.shards?.releasable ? P.driftTime : 0) : 0);
+// what the shard exit test sees: the canvas and, in 3D, the slabs
+const exitView = (s: Sim): ExitView => ({
+  W: view.W, H: view.H, duration: s.duration,
+  slab: use3D() ? { thickness: P.thickness, seed: P.seed, tumble: P.tumble } : null,
+});
+const exits = (s: Sim) => (s.shards ? shardExits(P, s.shards, exitView(s)) : new Float64Array());
+
+// sim time at which everything stops moving: the last crack, or the last shard drifting off screen
+const endTime = () => (!sim ? 0 : sim.shards && porcelain.loaded ? settleTime(P, sim.shards, exitView(sim)) : sim.duration);
 
 // ---------------------------------------------------------------------------
 // Rendering
@@ -131,14 +138,14 @@ function drawPorcelainFrame(sim: Sim) {
     ctx.fillRect(0, 0, view.W, view.H);
     return;
   }
-  renderPorcelain({ ctx, P, sim, source: porcelain.el, rect, width: view.W, height: view.H, t: playT });
+  renderPorcelain({ ctx, P, sim, source: porcelain.el, rect, width: view.W, height: view.H, t: playT, exits: exits(sim) });
 }
 
 function draw3DFrame(sim: Sim) {
   // lines grow on the (transparent) 2D canvas, uploaded only while they change
   const dirty = linesT < sim.duration && playT !== linesT;
   if (dirty) { lines.drawUpTo(sim, playT); linesT = playT; }
-  p3d.update(playT, P);
+  p3d.update(playT, P, exits(sim));
   p3d.render(dirty);
 }
 
