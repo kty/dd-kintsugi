@@ -22,6 +22,7 @@ const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getEleme
 // saves it, and writes every change (sliders, undo, presets, ui.set) into it.
 const P = initialParams();
 
+const stage = $('stage');
 const canvas = $<HTMLCanvasElement>('c');
 const ctx = canvas.getContext('2d')!;
 const view = { W: 0, H: 0, dpr: 1 };
@@ -48,13 +49,15 @@ const endTime = () => (sim ? sim.duration + (sim.shards?.releasable ? P.driftTim
 // ---------------------------------------------------------------------------
 
 // W×H is the logical canvas (sim coordinates), set by the canvas params and
-// independent of the window. The element is scaled to fit the window; the
+// independent of the window. The element is scaled to fit the stage (the area
+// left of the docked panel) minus the canvas padding; the
 // backing store gets extra resolution (up to 2×) only when the canvas is shown
 // larger than W×H. Returns true when the backing store was reallocated.
 function resize(): boolean {
   view.W = clampCanvasDim(P.canvasWidth);
   view.H = clampCanvasDim(P.canvasHeight);
-  const fit = Math.min(window.innerWidth / view.W, window.innerHeight / view.H);
+  const pad = Math.max(0, P.canvasPadding) * 2;
+  const fit = Math.max(0.01, Math.min((stage.clientWidth - pad) / view.W, (stage.clientHeight - pad) / view.H));
   canvas.style.width = `${Math.max(1, Math.floor(view.W * fit))}px`;
   canvas.style.height = `${Math.max(1, Math.floor(view.H * fit))}px`;
   const k = Math.min(2, Math.max(1, fit * (window.devicePixelRatio || 1)));
@@ -184,6 +187,7 @@ const { ui, tipInfo } = createControls($('pane'), P, state, {
     editTimer = window.setTimeout(() => regenerate({ replay: P.replayOnEdit }), P.replayOnEdit ? 120 : 0);
   },
   redraw: redrawToCurrent,
+  layout: () => { if (resize()) redrawToCurrent(); },
   onPlaybackSpeed() {
     // finished already? replay so the new speed is visible right away
     if (sim && playT >= endTime()) {
@@ -203,7 +207,9 @@ const { ui, tipInfo } = createControls($('pane'), P, state, {
 // Input + boot
 // ---------------------------------------------------------------------------
 
-canvas.addEventListener('pointerdown', (e) => {
+// the whole stage takes clicks: a click in the padding snaps to the nearest canvas edge
+stage.addEventListener('pointerdown', (e) => {
+  if (e.button !== 0) return;
   const r = canvas.getBoundingClientRect();
   const at = (v: number) => +Math.min(1, Math.max(0, v)).toFixed(3);
   setAndReplay({ originX: at((e.clientX - r.left) / r.width), originY: at((e.clientY - r.top) / r.height) }, 'Move impact');
@@ -230,12 +236,9 @@ window.addEventListener('drop', (e) => {
   loadMedia(porcelain.loadFile(file));
 });
 
-let resizeTimer = 0;
-window.addEventListener('resize', () => {
-  clearTimeout(resizeTimer);
-  // the window only changes how the canvas is displayed, not the simulation
-  resizeTimer = window.setTimeout(() => { if (resize()) redrawToCurrent(); }, 150);
-});
+// the stage changes size with the window and when the panel is hidden (h):
+// that only changes how the canvas is displayed, not the simulation
+new ResizeObserver(() => { if (resize()) redrawToCurrent(); }).observe(stage);
 
 // console access for quick experiments
 Object.assign(window, {

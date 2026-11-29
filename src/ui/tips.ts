@@ -22,6 +22,7 @@ export const TIPS: Record<string, Tip> = {
   // canvas
   canvasWidth: { d: 'Width of the picture in pixels. The canvas keeps this size whatever the window size, and is scaled to fit on screen.', hi: 'wider picture, cracks look shorter relative to it', lo: 'narrower picture' },
   canvasHeight: { d: 'Height of the picture in pixels. The canvas keeps this size whatever the window size, and is scaled to fit on screen.', hi: 'taller picture', lo: 'shorter picture' },
+  canvasPadding: { d: 'Empty space kept around the canvas on screen. Click inside it to start cracks right at the edge. Does not change the picture itself.', hi: 'more room around the canvas', lo: 'canvas fills the area (0)' },
   orientation: { d: 'Landscape is wider than tall, portrait is taller than wide. Switching swaps width and height.' },
 
   // actions (buttons, keyed by title)

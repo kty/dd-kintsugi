@@ -5,18 +5,22 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Kintsugi Crack Sim</title>
   </head>
-  <body class="grid h-full place-items-center overflow-hidden">
-    <canvas id="c" class="block cursor-crosshair bg-black"></canvas>
-    <div id="pane" class="fixed top-2 right-2 max-h-[calc(100vh-16px)] w-[300px] overflow-y-auto"></div>
-    <div id="hint" class="pointer-events-none fixed bottom-2.5 left-3 font-mono text-xs/[1.4] text-neutral-500">
-      click: new impact point · space: replay · r: new seed · ⌘Z: undo · h: hide panel · drop image/video: porcelain
-    </div>
-    <div
-      id="drop"
-      class="pointer-events-none fixed inset-3 grid place-items-center rounded-lg border border-dashed border-neutral-500 bg-black/55 font-mono text-[13px] text-neutral-400 opacity-0 transition-opacity duration-150 data-on:opacity-100"
-    >
-      drop an image or video: it becomes the porcelain
-    </div>
+  <body class="flex h-full overflow-hidden">
+    <!-- stage: the canvas is fitted inside it, minus the canvas padding; clicks in the padding snap to the canvas edge -->
+    <main id="stage" class="relative grid min-w-0 flex-1 cursor-crosshair place-items-center overflow-hidden">
+      <canvas id="c" class="block bg-black"></canvas>
+      <div id="hint" class="pointer-events-none absolute bottom-0.5 left-2 font-mono text-[11px]/[1.4] text-neutral-500">
+        click: new impact point · space: replay · r: new seed · ⌘Z: undo · h: hide panel · drop image/video: porcelain
+      </div>
+      <div
+        id="drop"
+        class="pointer-events-none absolute inset-3 grid place-items-center rounded-lg border border-dashed border-neutral-500 bg-black/55 font-mono text-[13px] text-neutral-400 opacity-0 transition-opacity duration-150 data-on:opacity-100"
+      >
+        drop an image or video: it becomes the porcelain
+      </div>
+    </main>
+    <!-- docked control panel; `h` toggles the `hidden` class on it -->
+    <aside id="pane" class="h-full w-[300px] shrink-0 overflow-y-auto border-l border-black bg-[#28292e]"></aside>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

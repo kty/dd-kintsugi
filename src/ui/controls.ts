@@ -27,6 +27,8 @@ export interface ControlsHandlers {
   rebuild(keys: ParamKey[]): void;
   /** Only the line look changed: redraw what is already simulated. */
   redraw(): void;
+  /** Only how the canvas sits on screen changed (padding): refit it. */
+  layout(): void;
   onPlaybackSpeed(): void;
   replay(): void;
   newSeed(): void;
@@ -63,6 +65,7 @@ export function createControls(container: HTMLElement, P: Params, state: Control
   for (const k of Object.keys(DEFAULTS) as ParamKey[]) {
     if (PLAYBACK_KEYS.has(k)) keys[k] = { presets: false }; // playback is a viewing choice, not part of a look
     // output size is not part of a look either; re-simulating picks up the new size
+    else if (k === 'canvasPadding') keys[k] = { presets: false, effect: () => h.layout() };
     else if (CANVAS_KEYS.has(k)) keys[k] = { presets: false, effect: (p, ks) => { syncOrientation(); rebuild(p, ks); }, covers: [redraw] };
     else if (DRIFT_KEYS.has(k)) keys[k] = {}; // read every frame, nothing to rebuild
     else if (LOOK_KEYS.has(k)) keys[k] = { effect: redraw };
@@ -74,6 +77,7 @@ export function createControls(container: HTMLElement, P: Params, state: Control
     id: PANE_ID,
     container,
     title: 'Kintsugi crack sim',
+    keyboard: { hideMode: 'class', hideClass: 'hidden' }, // h collapses the docked sidebar
     params: P,
     defaults: DEFAULTS,
     keys,
@@ -88,6 +92,7 @@ export function createControls(container: HTMLElement, P: Params, state: Control
   const fCanvas = pane.addFolder({ title: 'Canvas', expanded: false });
   fCanvas.addBinding(P, 'canvasWidth', { min: CANVAS_MIN, max: CANVAS_MAX, step: 1, label: 'width px' });
   fCanvas.addBinding(P, 'canvasHeight', { min: CANVAS_MIN, max: CANVAS_MAX, step: 1, label: 'height px' });
+  fCanvas.addBinding(P, 'canvasPadding', { min: 0, max: 200, step: 1, label: 'padding px' });
   // Orientation is derived from width/height; switching it swaps them (one undo entry).
   syncOrientation(); // the restored session may differ from the defaults
   const orientationBinding = fCanvas.addBinding(canvasView, 'orientation', {
