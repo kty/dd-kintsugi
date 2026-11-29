@@ -5,6 +5,9 @@ import type { Bounds } from '@/sim/types';
 
 export interface Rect { x: number; y: number; w: number; h: number }
 
+const DEFAULT_FILL = '#1c1c1c';
+const DEFAULT_NAME = 'default (dark gray)';
+
 type MediaEl = HTMLImageElement | HTMLVideoElement;
 
 export class Porcelain {
@@ -53,6 +56,19 @@ export class Porcelain {
     this.release();
     Object.assign(this, { el: null, w: 0, h: 0, url: null, name: '' });
     this.onChange();
+  }
+
+  /** The default porcelain: a solid dark gray plate shaped like the canvas. */
+  loadDefault(W: number, H: number): Promise<void> {
+    const s = 1200 / Math.max(W, H, 1);
+    const c = Object.assign(document.createElement('canvas'), {
+      width: Math.max(1, Math.round(W * s)),
+      height: Math.max(1, Math.round(H * s)),
+    });
+    const g = c.getContext('2d')!;
+    g.fillStyle = DEFAULT_FILL;
+    g.fillRect(0, 0, c.width, c.height);
+    return this.loadUrl(c.toDataURL('image/png'), 'image/png', DEFAULT_NAME);
   }
 
   /** Resolves once loaded; rejects with a user-facing message. */

@@ -203,6 +203,8 @@ async function copyParams() {
 }
 
 const loadMedia = (p: Promise<void>) => p.catch((e: Error) => ui.notify(e.message, 'info'));
+// clearing media falls back to the default dark gray plate
+const resetMedia = () => loadMedia(porcelain.loadDefault(view.W, view.H));
 
 const fileInput = Object.assign(document.createElement('input'), { type: 'file', accept: 'image/*,video/*', hidden: true });
 fileInput.addEventListener('change', () => {
@@ -240,7 +242,7 @@ const { ui, tipInfo } = createControls($('pane'), P, state, {
   surprise: () => ui.set(surpriseValues(P), { label: 'Surprise me' }),
   copyParams,
   pickMedia: () => fileInput.click(),
-  clearMedia: () => porcelain.clear(),
+  clearMedia: resetMedia,
 });
 
 // ---------------------------------------------------------------------------
@@ -304,7 +306,7 @@ Object.assign(window, {
     get state() { return { playT, duration: sim?.duration }; },
     preset: (name: string) => ui.presets.apply(name),
     loadMediaUrl: (url: string, type: string, name?: string) => loadMedia(porcelain.loadUrl(url, type, name)),
-    clearMedia: () => porcelain.clear(),
+    clearMedia: resetMedia,
     tipInfo,
     ui,
     p3d,
@@ -314,5 +316,6 @@ Object.assign(window, {
 });
 
 resize();
+resetMedia();
 replay();
 requestAnimationFrame(frame);

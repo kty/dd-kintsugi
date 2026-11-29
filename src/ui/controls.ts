@@ -162,7 +162,7 @@ export function createControls(container: HTMLElement, P: Params, state: Control
   const fPorc = pane.addFolder({ title: 'Porcelain & shards', expanded: false });
   fPorc.addBinding(state.media, 'file', { readonly: true, label: 'media' });
   fPorc.addButton({ title: '🖼 Load image / video…  (or drop)' }).on('click', h.pickMedia);
-  fPorc.addButton({ title: '✕ Clear media' }).on('click', h.clearMedia);
+  fPorc.addButton({ title: '✕ Reset to default' }).on('click', h.clearMedia);
   fPorc.addBinding(P, 'mediaFit', { label: 'fit', options: { contain: 'contain', cover: 'cover' } });
   fPorc.addBinding(P, 'mediaScale', { min: 0.2, max: 1.5, step: 0.01, label: 'scale' });
   fPorc.addBinding(P, 'driftSpeed', { min: 0, max: 2, step: 0.005, label: 'drift speed' });
