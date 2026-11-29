@@ -107,8 +107,8 @@ const esc = (s: string) => s.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt
 
 const tipHtml = (t: Tip) =>
   `<div>${esc(t.d)}</div>` +
-  (t.hi ? `<div class="mt-1 text-neutral-400"><b class="font-semibold text-neutral-200">↑ higher</b> ${esc(t.hi)}</div>` : '') +
-  (t.lo ? `<div class="mt-1 text-neutral-400"><b class="font-semibold text-neutral-200">↓ lower</b> ${esc(t.lo)}</div>` : '');
+  (t.hi ? `<div class="mt-1 text-neutral-400"><b class="font-semibold text-neutral-200">↑</b> ${esc(t.hi)}</div>` : '') +
+  (t.lo ? `<div class="mt-1 text-neutral-400"><b class="font-semibold text-neutral-200">↓</b> ${esc(t.lo)}</div>` : '');
 
 export function attachTips(root: BladeLike, container: HTMLElement, tips: Record<string, Tip> = TIPS) {
   const tip = document.createElement('div');
