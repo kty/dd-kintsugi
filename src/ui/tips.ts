@@ -30,6 +30,8 @@ export const TIPS: Record<string, Tip> = {
   '🎲 New seed  (r)': { d: 'Same settings, new random roll. You get a different crack pattern of the same kind.' },
   '✨ Surprise me': { d: 'Randomise most shape settings at once. Good for finding happy accidents.' },
   '📋 Copy params': { d: 'Copy every setting as text so you can paste it back in chat.' },
+  '🎲 New seed': { d: 'Same settings, new random roll. You get a different crack pattern of the same kind.' },
+  '📥 Paste params': { d: 'Apply settings copied with Copy params, here or in the other app.' },
   'Reset all': { d: 'Put every setting back to its starting value. ⌘Z brings them back.' },
 
   // impact
@@ -163,5 +165,11 @@ export function attachTips(root: BladeLike, container: HTMLElement, tips: Record
   if (missing.length) console.warn('tooltips missing for:', missing);
   container.addEventListener('pointerleave', hide);
   window.addEventListener('pointerdown', hide, true);
-  return { attached, missing };
+  const dispose = () => {
+    hide();
+    container.removeEventListener('pointerleave', hide);
+    window.removeEventListener('pointerdown', hide, true);
+    tip.remove();
+  };
+  return { attached, missing, dispose };
 }

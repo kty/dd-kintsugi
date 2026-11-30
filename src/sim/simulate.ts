@@ -1,8 +1,8 @@
 // Simulation — runs to completion up front; every segment gets a birth time,
 // playback just reveals segments in time order.
 
-import type { Params } from '@/core/params';
-import { DEG, gauss as gaussOf, mulberry32, noise1 } from '@/core/random';
+import type { Params } from '../core/params';
+import { DEG, gauss as gaussOf, mulberry32, noise1 } from '../core/random';
 import type { Bounds, Crack, Junction, Point, Seg } from './types';
 
 export type SimParams = Pick<Params,

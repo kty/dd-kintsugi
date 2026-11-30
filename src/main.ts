@@ -12,6 +12,7 @@ import { buildShards } from '@/sim/shards';
 import { simulate } from '@/sim/simulate';
 import type { Sim } from '@/sim/types';
 import { Cancelled, downloadBlob, even, frameCount, hasWebCodecs, record, timestampSlug } from '@/lib/recorder';
+import { copyText } from '@/ui/simPanel';
 import { createControls, RECORD_TITLE, type ControlsState } from '@/ui/controls';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -324,17 +325,7 @@ function newSeed() {
 }
 
 async function copyParams() {
-  const text = JSON.stringify(P, null, 2);
-  try {
-    await navigator.clipboard.writeText(text);
-  } catch {
-    const ta = document.createElement('textarea');
-    ta.value = text;
-    document.body.appendChild(ta);
-    ta.select();
-    document.execCommand('copy');
-    ta.remove();
-  }
+  await copyText(JSON.stringify(P, null, 2));
   ui.notify('Params copied to clipboard', 'info');
 }
 

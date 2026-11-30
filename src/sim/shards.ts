@@ -2,7 +2,7 @@
 // faces — each face is a shard of porcelain that can drift away once its
 // boundary has fully cracked.
 
-import { gauss, type Rng } from '@/core/random';
+import { gauss, type Rng } from '../core/random';
 import type { SimResult } from './simulate';
 import type { Point, Seg } from './types';
 
@@ -44,7 +44,6 @@ export interface Face {
   release: number;
   cx: number;
   cy: number;
-  path: Path2D;
   edges: CrackEdge[];
   dist: number;
   baseAng: number;
@@ -204,12 +203,6 @@ export function buildShards(sim: SimResult, rng: Rng): Shards {
     if (Math.abs(a2) > 1e-6) { f.cx = cx / (3 * a2); f.cy = cy / (3 * a2); }
     else { f.cx = pts[0]!.x; f.cy = pts[0]!.y; }
 
-    const path = new Path2D();
-    for (const r of [pts, ...f.holes]) {
-      r.forEach((p, i) => (i ? path.lineTo(p.x, p.y) : path.moveTo(p.x, p.y)));
-      path.closePath();
-    }
-    f.path = path;
     f.edges = [];
 
     // drift personality

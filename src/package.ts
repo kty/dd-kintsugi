@@ -1,0 +1,19 @@
+// Package entry (`import … from 'dd-kintsugi'`): the crack sim and shard motion,
+// consumed as TypeScript source by other Vite apps. Everything reachable from
+// here uses relative imports (no `@/`) and needs no DOM and no three.js, so it
+// also runs in Node. The tuning panel lives in 'dd-kintsugi/panel'.
+//
+//   const sim = simulate(P, W, H, bounds);
+//   const shards = buildShards(sim, mulberry32(P.seed * 31 + 5)); // the seed this app uses
+//   for (const f of shards.faces) shardPose3D(P, f, t, P.seed, D);
+
+export { simulate, type SimParams, type SimResult } from './sim/simulate';
+export { buildShards, simplePolygons, type CrackEdge, type Face, type Shards, type SimplePolygon } from './sim/shards';
+export type { Bounds, Junction, Point, Seg, Sim } from './sim/types';
+export {
+  driftPose, isReleased, rotateByQuat, shardPose3D, tumbleOf,
+  type DriftParams, type DriftPose, type Porcelain3DParams, type ShardPose3D,
+} from './sim/drift';
+export { DEFAULTS, DRIFT_KEYS, parseParams, presetPatch, type ParamKey, type Params } from './core/params';
+export { PRESETS, surpriseValues } from './core/presets';
+export { mulberry32, type Rng } from './core/random';

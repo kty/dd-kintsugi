@@ -1,15 +1,15 @@
 // Porcelain mode: full redraw every frame (video + moving shards).
 
 import type { Params } from '@/core/params';
-import { DEG, gauss, mulberry32 } from '@/core/random';
+import { DEG } from '@/core/random';
+import { driftPose, isReleased, rotateByQuat, shardPose3D, type DriftParams, type Porcelain3DParams } from '@/sim/drift';
 import type { CrackEdge, Face, Shards } from '@/sim/shards';
 import type { Point } from '@/sim/types';
 import type { Sim } from '@/sim/types';
 import type { Rect } from '@/media';
 import { junctionRadius, widthAt, type WidthParams } from './width';
 
-export type DriftParams = Pick<Params,
-  'anchorLargest' | 'driftSpeed' | 'driftSpread' | 'impactFalloff' | 'spin' | 'depthDrift' | 'driftEase' | 'gravity'>;
+export type { DriftParams };
 
 export type PorcelainParams = WidthParams & DriftParams & Pick<Params, 'showLines' | 'lineColor' | 'shardEdges'>;
 
@@ -26,50 +26,10 @@ export interface PorcelainFrame {
   exits: Float64Array;
 }
 
-export const isReleased = (P: DriftParams, f: Face, t: number) => f.release <= t && !(P.anchorLargest && f.largest);
-
-export interface DriftPose {
-  /** eased distance travelled (sim frames at full speed) */
-  d: number;
-  /** offset from rest, canvas px (y down) */
-  x: number;
-  y: number;
-  /** in-plane rotation, radians, clockwise on screen */
-  rot: number;
-  /** relative size change from floating toward (+) / away from (-) the viewer */
-  depth: number;
-}
-
-/** Where a released shard has drifted to by time t. Shared by the 2D and 3D renderers. */
-export function driftPose(P: DriftParams, f: Face, t: number): DriftPose {
-  const tau = t - f.release;
-  const ramp = Math.max(1, P.driftEase);
-  const d = tau < ramp ? (tau * tau) / (2 * ramp) : tau - ramp / 2; // ease in, then constant velocity
-  const falloff = 1 / (1 + (P.impactFalloff * f.dist) / 250);
-  const v = P.driftSpeed * f.energy * falloff;
-  const ang = f.baseAng + f.angJit * P.driftSpread * DEG;
-  // gravity: free fall from release, each shard a little heavier or lighter (air drag)
-  const g = P.gravity * (0.85 + 0.375 * (f.energy - 0.6));
-  return {
-    d,
-    x: Math.cos(ang) * v * d,
-    y: Math.sin(ang) * v * d + 0.5 * g * tau * tau,
-    rot: (f.spinR * P.spin * DEG * d) / 100,
-    depth: (f.depthR * P.depthDrift * d) / 1000,
-  };
-}
-
 /** Safety cap: shards still in view this long after the last crack (e.g. no drift speed) just stop there. */
 export const MAX_DRIFT_FRAMES = 6000;
 const EXIT_SAMPLES = 256;
 const EXIT_MARGIN = 4; // px around the canvas still counted as visible (line width, antialiasing)
-
-/** Out-of-plane tumble personality of a 3D shard: an in-plane tilt axis and a rate. */
-export function tumbleOf(seed: number, f: Face): { axisAng: number; rate: number } {
-  const rng = mulberry32((seed * 131 + f.id * 7919 + 3) | 0);
-  const axisAng = rng() * Math.PI * 2;
-  return { axisAng, rate: gauss(rng) };
-}
 
 export interface ExitView {
   W: number;
@@ -111,40 +71,28 @@ function convexHull(pts: Point[]): Point[] {
  * pose the renderer gives it. The shard is convex-hulled, so a hull fully past
  * one edge of the canvas means the shard is too.
  */
-function onScreen(P: DriftParams, f: Face, t: number, o: Outline, v: ExitView, tumbleAng: number): boolean {
-  const p = driftPose(P, f, t);
-  const cos = Math.cos(p.rot), sin = Math.sin(p.rot);
+function onScreen(P: DriftParams, f: Face, t: number, o: Outline, v: ExitView, P3: Porcelain3DParams | null): boolean {
   const out = { l: true, r: true, t: true, b: true };
   const add = (x: number, y: number) => {
     out.l &&= x < -EXIT_MARGIN; out.r &&= x > v.W + EXIT_MARGIN;
     out.t &&= y < -EXIT_MARGIN; out.b &&= y > v.H + EXIT_MARGIN;
   };
-  const x0 = f.cx + p.x, y0 = f.cy + p.y;
-  if (!v.slab) {
+  if (!v.slab || !P3) {
     // 2D: rotate, then scale about the centroid (applyShardTransform)
+    const p = driftPose(P, f, t);
+    const cos = Math.cos(p.rot), sin = Math.sin(p.rot);
+    const x0 = f.cx + p.x, y0 = f.cy + p.y;
     const sc = Math.min(3, Math.max(0.3, 1 + p.depth));
     for (const q of o.hull) add(x0 + sc * (q.x * cos - q.y * sin), y0 + sc * (q.x * sin + q.y * cos));
   } else {
-    // 3D: same transform as Porcelain3D.update(), projected through its camera.
-    // World is y-up; local outline points are (x, -y, z) with z in [-thickness, 0].
+    // 3D: the pose Porcelain3D.update() gives the slab, projected through its camera.
+    // Local outline points are (x, -y, z) with z in [-thickness, 0].
     const D = v.H / 2 / Math.tan(15 * DEG);
-    const wz0 = Math.min(D * 0.85, D * (1 - 1 / Math.max(0.2, 1 + p.depth)));
-    const { axisAng } = tumbleOf(v.slab.seed, f);
-    const kx = Math.cos(axisAng), ky = Math.sin(axisAng);
-    const th = (tumbleAng * v.slab.tumble * DEG * p.d) / 100;
-    const ct = Math.cos(th), st = Math.sin(th);
+    const pose = shardPose3D(P3, f, t, v.slab.seed, D);
     for (const q of o.hull) {
       for (const lz of [0, -v.slab.thickness]) {
-        const lx = q.x, ly = -q.y;
-        // tumble: Rodrigues about the in-plane axis k
-        const kd = kx * lx + ky * ly;
-        let ax = lx * ct + ky * lz * st + kx * kd * (1 - ct);
-        let ay = ly * ct - kx * lz * st + ky * kd * (1 - ct);
-        const az = lz * ct + (kx * ly - ky * lx) * st;
-        // spin: -rot about z in y-up world = clockwise on screen
-        const bx = ax * cos + ay * sin, by = -ax * sin + ay * cos;
-        ax = bx; ay = by;
-        const wx = x0 + ax, wy = -y0 + ay, wz = wz0 + az;
+        const [ax, ay, az] = rotateByQuat(pose, q.x, -q.y, lz);
+        const wx = pose.x + ax, wy = pose.y + ay, wz = pose.z + az;
         const k = D / Math.max(1e-3, D - wz);
         add(v.W / 2 + (wx - v.W / 2) * k, v.H / 2 - (wy + v.H / 2) * k);
       }
@@ -166,16 +114,16 @@ export function shardExits(P: DriftParams, sh: Shards, v: ExitView): Float64Arra
   const key = JSON.stringify([P.anchorLargest, P.driftSpeed, P.driftSpread, P.impactFalloff, P.spin, P.depthDrift, P.driftEase, P.gravity, v]);
   if (exitCache?.sh === sh && exitCache.key === key) return exitCache.exits;
   const outl = shardOutlines(sh);
+  const P3 = v.slab ? { ...P, tumble: v.slab.tumble } : null;
   const exits = new Float64Array(sh.faces.length).fill(Infinity);
   const tCap = v.duration + MAX_DRIFT_FRAMES;
   for (const f of sh.faces) {
     if (!isReleased(P, f, tCap)) continue;
-    const tumbleAng = v.slab ? tumbleOf(v.slab.seed, f).rate : 0;
     const span = tCap - f.release;
     let exit = f.release; // off screen from the start (media larger than the canvas)
     for (let i = EXIT_SAMPLES; i >= 0; i--) {
       const t = f.release + (span * i) / EXIT_SAMPLES;
-      if (onScreen(P, f, t, outl[f.id]!, v, tumbleAng)) {
+      if (onScreen(P, f, t, outl[f.id]!, v, P3)) {
         exit = i === EXIT_SAMPLES ? Infinity : f.release + (span * (i + 1)) / EXIT_SAMPLES;
         break;
       }
@@ -193,6 +141,20 @@ export function settleTime(P: DriftParams, sh: Shards, v: ExitView): number {
   let end = v.duration;
   for (const f of sh.faces) if (isReleased(P, f, tCap)) end = Math.max(end, Math.min(tCap, exits[f.id]!));
   return end;
+}
+
+// Canvas paths per face, built on first draw: the sim itself stays DOM-free.
+const paths = new WeakMap<Face, Path2D>();
+function facePath(f: Face): Path2D {
+  let path = paths.get(f);
+  if (path) return path;
+  path = new Path2D();
+  for (const r of [f.pts, ...f.holes]) {
+    r.forEach((p, i) => (i ? path!.lineTo(p.x, p.y) : path!.moveTo(p.x, p.y)));
+    path.closePath();
+  }
+  paths.set(f, path);
+  return path;
 }
 
 function applyShardTransform(ctx: CanvasRenderingContext2D, P: PorcelainParams, f: Face, t: number) {
@@ -242,7 +204,7 @@ export function renderPorcelain({ ctx, P, sim, source, rect: r, width, height, t
     ctx.strokeStyle = '#000';
     ctx.lineWidth = 1.5;
     ctx.lineJoin = 'round';
-    for (const f of released) { ctx.fill(f.path, 'evenodd'); ctx.stroke(f.path); }
+    for (const f of released) { const path = facePath(f); ctx.fill(path, 'evenodd'); ctx.stroke(path); }
   }
 
   // 2. drifting shards (gone ones leave only their hole)
@@ -250,7 +212,7 @@ export function renderPorcelain({ ctx, P, sim, source, rect: r, width, height, t
   for (const f of visible) {
     ctx.save();
     applyShardTransform(ctx, P, f, t);
-    ctx.clip(f.path, 'evenodd');
+    ctx.clip(facePath(f), 'evenodd');
     ctx.drawImage(source, r.x, r.y, r.w, r.h);
     ctx.restore();
   }
