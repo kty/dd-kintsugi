@@ -9,8 +9,6 @@ import type { Sim } from '@/sim/types';
 import type { Rect } from '@/media';
 import { junctionRadius, widthAt, type WidthParams } from './width';
 
-export type { DriftParams };
-
 export type PorcelainParams = WidthParams & DriftParams & Pick<Params, 'showLines' | 'lineColor' | 'shardEdges'>;
 
 export interface PorcelainFrame {
@@ -71,13 +69,14 @@ function convexHull(pts: Point[]): Point[] {
  * pose the renderer gives it. The shard is convex-hulled, so a hull fully past
  * one edge of the canvas means the shard is too.
  */
+// P3 = the drift params plus the slabs' tumble, in 3D; null for the flat 2D renderer
 function onScreen(P: DriftParams, f: Face, t: number, o: Outline, v: ExitView, P3: Porcelain3DParams | null): boolean {
   const out = { l: true, r: true, t: true, b: true };
   const add = (x: number, y: number) => {
     out.l &&= x < -EXIT_MARGIN; out.r &&= x > v.W + EXIT_MARGIN;
     out.t &&= y < -EXIT_MARGIN; out.b &&= y > v.H + EXIT_MARGIN;
   };
-  if (!v.slab || !P3) {
+  if (!P3 || !v.slab) {
     // 2D: rotate, then scale about the centroid (applyShardTransform)
     const p = driftPose(P, f, t);
     const cos = Math.cos(p.rot), sin = Math.sin(p.rot);

@@ -4,7 +4,7 @@
 // panel (controls.ts) builds the same sections, so a knob added here shows up
 // in both. Relative imports only: this file is consumed as source by other apps.
 
-import { createPane, type KeysConfig, type KitOptions, type PaneKit, type PlusContainer } from '@kty/tweakpane-plus';
+import { createPane, type KeysConfig, type PaneKit, type PlusContainer } from '@kty/tweakpane-plus';
 import { CANVAS_KEYS, DEFAULTS, DRIFT_KEYS, LOOK_KEYS, parseParams, PLAYBACK_KEYS, presetPatch, SCENE_3D_KEYS, type ParamKey, type Params } from '../core/params';
 import { PRESETS, surpriseValues } from '../core/presets';
 import { attachTips } from './tips';
@@ -87,7 +87,11 @@ export async function copyText(text: string): Promise<void> {
 }
 
 export interface SimPanelHandlers {
-  /** Crack shape changed: re-simulate (simulate + buildShards). `keys` changed in this batch. */
+  /**
+   * Crack shape changed: re-simulate (simulate + buildShards). `keys` changed in
+   * this batch. A batch that also changed drift params (a preset, a paste,
+   * Surprise me) calls only this, not `drift`: read drift params from P afresh.
+   */
   rebuild(keys: ParamKey[]): void;
   /** Only drift params changed: no rebuild, the next frame's poses pick them up. */
   drift(keys: ParamKey[]): void;
@@ -102,11 +106,6 @@ export interface SimPanelOptions {
    * must scan this package's src/ui (`@source`). Default false.
    */
   tips?: boolean;
-  /**
-   * Passed through to tweakpane-plus. Defaults here: no keyboard shortcuts (the
-   * host's own panel likely binds ⌘Z), no presets.json fetch, no .json drop.
-   */
-  kit?: Partial<KitOptions<Params>>;
 }
 
 export interface SimPanel {
@@ -141,10 +140,9 @@ export function createSimPanel(container: HTMLElement, P: Params, h: SimPanelHan
     keys,
     presets: presetRecipes(),
     appendPanels: false,
-    keyboard: false,
+    keyboard: false, // the host's own panel likely binds ⌘Z; it can call paste() from its Ctrl/Cmd+V
     presetsFile: false,
     drop: false,
-    ...opts.kit,
   });
   const { pane } = ui;
 

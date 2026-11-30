@@ -22,8 +22,6 @@ import { shardPose3D, type Porcelain3DParams } from '@/sim/drift';
 
 const FOV = 30;
 
-export type { Porcelain3DParams };
-
 export interface Shard3D {
   f: Face;
   obj: THREE.Group;

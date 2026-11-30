@@ -10,7 +10,12 @@ function graph(entry: string): Map<string, string[]> {
   const seen = new Map<string, string[]>();
   const visit = (file: string) => {
     if (seen.has(file)) return;
-    const specs = [...readFileSync(file, 'utf8').matchAll(/^\s*(?:import|export)\b[^'"]*?from\s+['"]([^'"]+)['"]/gm)].map((m) => m[1]!);
+    const src = readFileSync(file, 'utf8');
+    const specs = [
+      ...src.matchAll(/^\s*(?:import|export)\b[^'";]*?\bfrom\s+['"]([^'"]+)['"]/gm), // import/export … from
+      ...src.matchAll(/^\s*import\s+['"]([^'"]+)['"]/gm), // side-effect import
+      ...src.matchAll(/\bimport\(\s*['"]([^'"]+)['"]\s*\)/g), // dynamic import
+    ].map((m) => m[1]!);
     seen.set(file, specs);
     for (const s of specs) if (s.startsWith('.')) visit(resolve(dirname(file), s.endsWith('.ts') ? s : `${s}.ts`));
   };
