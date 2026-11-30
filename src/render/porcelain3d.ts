@@ -204,6 +204,11 @@ export class Porcelain3D {
     }
   }
 
+  /** A paused video was seeked: upload its new frame on the next render. */
+  refreshMedia(): void {
+    if (this.mediaTex) this.mediaTex.needsUpdate = true;
+  }
+
   render(linesDirty: boolean): void {
     if (linesDirty && this.lineTex) this.lineTex.needsUpdate = true;
     this.renderer.render(this.scene, this.camera);

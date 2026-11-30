@@ -5,6 +5,7 @@
 import { createPane, type KeysConfig } from '@kty/tweakpane-plus';
 import { CANVAS_KEYS, CANVAS_MAX, CANVAS_MIN, DEFAULTS, DRIFT_KEYS, LOOK_KEYS, PANE_ID, PLAYBACK_KEYS, presetPatch, SCENE_3D_KEYS, type ParamKey, type Params } from '@/core/params';
 import { PRESETS } from '@/core/presets';
+import type { Quality } from '@/lib/recorder';
 import { attachTips } from './tips';
 
 // Readouts live outside the params object: everything in params is saved,
@@ -17,9 +18,19 @@ export interface Stats {
   progress: number;
 }
 
+/** Video export settings: a viewing choice, so not saved, preset or undoable. */
+export interface RecordSettings {
+  fps: number;
+  scale: number;
+  quality: Quality;
+  /** readout: length · frames · size */
+  info: string;
+}
+
 export interface ControlsState {
   stats: Stats;
   media: { file: string };
+  record: RecordSettings;
 }
 
 export interface ControlsHandlers {
@@ -38,6 +49,10 @@ export interface ControlsHandlers {
   copyParams(): void;
   pickMedia(): void;
   clearMedia(): void;
+  /** start a recording, or cancel the one running */
+  record(): void;
+  /** a record setting changed: refresh the readout */
+  recordSettings(): void;
 }
 
 // log-scale slider: ×1/1024 (painful slow-mo) … ×8
@@ -46,6 +61,7 @@ const fmtSpeed = (v: number) => {
   return x >= 1 ? `×${+x.toFixed(2)}` : `×1/${+(1 / x).toFixed(1)}`;
 };
 const int = (v: number) => v.toFixed(0);
+export const RECORD_TITLE = '⏺ Record replay  (v)';
 
 export function createControls(container: HTMLElement, P: Params, state: ControlsState, h: ControlsHandlers) {
   // Effects are declared once per param and run for every source of change:
@@ -202,6 +218,14 @@ export function createControls(container: HTMLElement, P: Params, state: Control
   fPlay.addBinding(P, 'autoLoop', { label: 'auto loop seeds' });
   fPlay.addBinding(P, 'holdSeconds', { min: 0, max: 10, step: 0.1, label: 'hold (s)' });
 
+  const fRec = pane.addFolder({ title: 'Record video', expanded: false });
+  fRec.addBinding(state.record, 'fps', { options: { '24': 24, '30': 30, '60': 60 } }).on('change', h.recordSettings);
+  fRec.addBinding(state.record, 'scale', { label: 'size', options: { '×0.5': 0.5, '×1 (canvas px)': 1, '×2': 2 } }).on('change', h.recordSettings);
+  fRec.addBinding(state.record, 'quality', { options: { Standard: 'Standard', High: 'High', Max: 'Max' } }).on('change', h.recordSettings);
+  fRec.addBinding(state.record, 'info', { readonly: true, label: 'output', interval: 250 });
+  const recordButton = fRec.addButton({ title: RECORD_TITLE });
+  recordButton.on('click', h.record);
+
   const fStats = pane.addFolder({ title: 'Stats', expanded: false });
   fStats.addBinding(state.stats, 'statCracks', { readonly: true, label: 'cracks', format: int });
   fStats.addBinding(state.stats, 'statSegments', { readonly: true, label: 'segments', format: int });
@@ -210,7 +234,7 @@ export function createControls(container: HTMLElement, P: Params, state: Control
 
   const tipInfo = attachTips(pane, container);
 
-  return { ui, tipInfo };
+  return { ui, tipInfo, recordButton };
 }
 
 export type Controls = ReturnType<typeof createControls>;

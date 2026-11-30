@@ -10,7 +10,7 @@
     <main id="stage" class="relative grid min-w-0 flex-1 cursor-crosshair place-items-center overflow-hidden">
       <canvas id="c" class="[grid-area:1/1] block bg-black"></canvas>
       <div id="hint" class="pointer-events-none absolute bottom-0.5 left-2 font-mono text-[11px]/[1.4] text-neutral-500">
-        click: new impact point · space: replay · r: new seed · ⌘Z: undo · h: hide panel · drop image/video: porcelain
+        click: new impact point · space: replay · r: new seed · v: record video · ⌘Z: undo · h: hide panel · drop image/video: porcelain
       </div>
       <div
         id="drop"
@@ -18,6 +18,11 @@
       >
         drop an image or video: it becomes the porcelain
       </div>
+      <!-- curtain while a recording renders offline at the export size -->
+      <div
+        id="rec"
+        class="pointer-events-none absolute inset-0 hidden place-items-center bg-black/80 font-mono text-[13px] text-neutral-300 data-on:grid"
+      ></div>
     </main>
     <!-- docked control panel; `h` toggles the `hidden` class on it -->
     <aside id="pane" class="h-full w-[300px] shrink-0 overflow-y-auto border-l border-black bg-[#28292e]"></aside>

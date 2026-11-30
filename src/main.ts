@@ -11,7 +11,8 @@ import { resetWidths } from '@/render/width';
 import { buildShards } from '@/sim/shards';
 import { simulate } from '@/sim/simulate';
 import type { Sim } from '@/sim/types';
-import { createControls, type ControlsState } from '@/ui/controls';
+import { Cancelled, downloadBlob, even, frameCount, hasWebCodecs, record, timestampSlug } from '@/lib/recorder';
+import { createControls, RECORD_TITLE, type ControlsState } from '@/ui/controls';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -29,6 +30,7 @@ const ctx = canvas.getContext('2d')!;
 const view = { W: 0, H: 0, dpr: 1 };
 const lines = new LineRenderer(ctx, P);
 const porcelain = new Porcelain(() => {
+  if (recording) { editedWhileRecording = true; return; }
   state.media.file = porcelain.name || '—';
   replay();
 });
@@ -45,6 +47,7 @@ let holdUntil = 0;
 const state: ControlsState = {
   stats: { statCracks: 0, statSegments: 0, statFrames: 0, statShards: 0, progress: 0 },
   media: { file: '—' },
+  record: { fps: 30, scale: 1, quality: 'High', info: '' },
 };
 
 // what the shard exit test sees: the canvas and, in 3D, the slabs
@@ -66,6 +69,9 @@ const endTime = () => (!sim ? 0 : sim.shards && porcelain.loaded ? settleTime(P,
 // left of the docked panel) minus the canvas padding; the
 // backing store gets extra resolution (up to 2×) only when the canvas is shown
 // larger than W×H. Returns true when the backing store was reallocated.
+// while recording, the backing store is the export size instead of the display size
+let exportScale: number | null = null;
+
 function resize(): boolean {
   view.W = clampCanvasDim(P.canvasWidth);
   view.H = clampCanvasDim(P.canvasHeight);
@@ -73,7 +79,7 @@ function resize(): boolean {
   const fit = Math.max(0.01, Math.min((stage.clientWidth - pad) / view.W, (stage.clientHeight - pad) / view.H));
   canvas.style.width = `${Math.max(1, Math.floor(view.W * fit))}px`;
   canvas.style.height = `${Math.max(1, Math.floor(view.H * fit))}px`;
-  const k = Math.min(2, Math.max(1, fit * (window.devicePixelRatio || 1)));
+  const k = exportScale ?? Math.min(2, Math.max(1, fit * (window.devicePixelRatio || 1)));
   p3d.resize(view.W, view.H, k, canvas.style.width, canvas.style.height);
   const bw = Math.round(view.W * k), bh = Math.round(view.H * k);
   if (canvas.width === bw && canvas.height === bh && k === view.dpr) return false;
@@ -99,7 +105,7 @@ function build3D() {
 // display-only size change (stage resized, padding edited); a reallocated
 // backing store also needs a fresh 3D line texture
 function refit() {
-  if (!resize()) return;
+  if (recording || !resize()) return;
   redrawToCurrent();
   build3D();
 }
@@ -151,6 +157,8 @@ function draw3DFrame(sim: Sim) {
 
 let lastNow = 0;
 function frame(now: number) {
+  if (recording) { lastNow = 0; requestAnimationFrame(frame); return; } // the recorder owns the canvas
+  updateRecordInfo();
   // sim time advances 60 sim-frames per real second at ×1, independent of display refresh rate
   const dt = lastNow ? Math.min(0.1, (now - lastNow) / 1000) : 0;
   lastNow = now;
@@ -169,6 +177,134 @@ function frame(now: number) {
     else if (porcelain.loaded) drawPorcelainFrame(sim);
   }
   requestAnimationFrame(frame);
+}
+
+// ---------------------------------------------------------------------------
+// Recording
+// ---------------------------------------------------------------------------
+
+// A recording is the replay rendered offline, frame by frame, at the canvas
+// size × scale: the crack growth and shard drift at the current playback
+// speed, then the hold. Display refresh and dropped frames don't matter.
+
+const MAX_FRAMES = 18000; // 10 min at 30 fps; the mp4 is assembled in memory
+const SIM_FPS = 60; // sim frames per real second at playback ×1
+
+let recording = false;
+let cancelRecording = false;
+let editedWhileRecording = false;
+const recOverlay = $('rec');
+
+function recordPlan() {
+  const { fps, scale } = state.record;
+  const speed = P.playbackSpeed > 0 ? P.playbackSpeed : 1;
+  const end = endTime();
+  const seconds = end / (SIM_FPS * speed) + Math.max(0, P.holdSeconds);
+  return {
+    end, speed, seconds, fps,
+    frames: frameCount(seconds, fps),
+    width: even(clampCanvasDim(P.canvasWidth) * scale),
+    height: even(clampCanvasDim(P.canvasHeight) * scale),
+  };
+}
+
+function updateRecordInfo() {
+  const { seconds, frames, width, height } = recordPlan();
+  const ext = hasWebCodecs ? 'mp4' : 'webm, real time';
+  state.record.info = `${seconds.toFixed(1)}s · ${frames} f · ${width}×${height} · ${ext}`;
+}
+
+function setRecordProgress(fraction: number | null) {
+  const pct = Math.round((fraction ?? 0) * 100);
+  recordButton.title = fraction === null ? RECORD_TITLE : `■ Cancel  (${pct}%)`;
+  recOverlay.textContent = fraction === null ? '' : `recording ${pct}% · esc to cancel`;
+}
+
+const seekVideo = (v: HTMLVideoElement, t: number) =>
+  new Promise<void>((resolve) => {
+    if (Math.abs(v.currentTime - t) < 1e-4 && v.readyState >= 2) { resolve(); return; }
+    v.addEventListener('seeked', () => resolve(), { once: true });
+    v.currentTime = t;
+  });
+
+async function startRecording() {
+  if (recording) { cancelRecording = true; return; }
+  if (!sim) return;
+  const plan = recordPlan();
+  if (plan.frames === 0) { ui.notify('Nothing to record', 'info'); return; }
+  if (plan.frames > MAX_FRAMES) {
+    ui.notify(`Too long to record (${plan.frames} frames > ${MAX_FRAMES}): raise playback speed or lower fps`, 'info');
+    return;
+  }
+  if (!hasWebCodecs) ui.notify('No WebCodecs: recording WebM in real time', 'info');
+
+  // the export canvas has the exact (even) output size; every frame is the
+  // live canvas (2D, or the WebGL one in 3D) drawn into it
+  const out = Object.assign(document.createElement('canvas'), { width: plan.width, height: plan.height });
+  const outCtx = out.getContext('2d')!;
+  const video = porcelain.el instanceof HTMLVideoElement ? porcelain.el : null;
+  const videoDur = video && Number.isFinite(video.duration) && video.duration > 0 ? video.duration : 0;
+
+  recording = true;
+  cancelRecording = false;
+  editedWhileRecording = false;
+  ui.pane.disabled = true;
+  recOverlay.dataset.on = '';
+  setRecordProgress(0);
+  try {
+    const { blob, ext } = await record({
+      ...plan,
+      quality: state.record.quality,
+      getCanvas: () => out,
+      begin() {
+        video?.pause();
+        exportScale = state.record.scale;
+        resize();
+        clear();
+        build3D();
+        p3d.setVisible(use3D());
+        playT = 0;
+      },
+      prepare: video && videoDur
+        ? async (_i, t) => { await seekVideo(video, t % videoDur); p3d.refreshMedia(); }
+        : undefined,
+      render(_i, t) {
+        const s = sim!;
+        playT = Math.min(plan.end, t * SIM_FPS * plan.speed);
+        if (use3D()) draw3DFrame(s);
+        else if (porcelain.loaded) drawPorcelainFrame(s);
+        else lines.drawUpTo(s, playT);
+        const src = use3D() ? p3d.renderer.domElement : canvas;
+        outCtx.drawImage(src, 0, 0, out.width, out.height);
+      },
+      end() {
+        exportScale = null;
+        recording = false;
+        resize();
+      },
+      onProgress: setRecordProgress,
+      isCancelled: () => cancelRecording,
+    });
+    downloadBlob(blob, `kintsugi-${P.seed}-${timestampSlug()}.${ext}`);
+    ui.notify(`Saved .${ext} (${(blob.size / 1e6).toFixed(1)} MB)`, 'info');
+  } catch (e) {
+    if (e instanceof Cancelled) ui.notify('Recording cancelled', 'info');
+    else { console.error(e); ui.notify(`Recording failed: ${(e as Error).message}`, 'info'); }
+  } finally {
+    recording = false;
+    ui.pane.disabled = false;
+    delete recOverlay.dataset.on;
+    setRecordProgress(null);
+    video?.play().catch(() => {});
+    // back to the live view: replay, picking up anything edited (undo, keys) meanwhile
+    if (editedWhileRecording) regenerate({ replay: true });
+    else { clear(); build3D(); playT = 0; holdUntil = 0; }
+  }
+}
+
+// edits that arrive mid-recording (⌘Z, a key) are applied once it's done
+function unlessRecording<A extends unknown[]>(fn: (...a: A) => void) {
+  return (...a: A) => { if (recording) { editedWhileRecording = true; return; } fn(...a); };
 }
 
 // ---------------------------------------------------------------------------
@@ -220,17 +356,18 @@ document.body.appendChild(fileInput);
 let editTimer = 0;
 let speedTimer = 0;
 
-const { ui, tipInfo } = createControls($('pane'), P, state, {
-  rebuild(keys: ParamKey[]) {
+const { ui, tipInfo, recordButton } = createControls($('pane'), P, state, {
+  rebuild: unlessRecording((keys: ParamKey[]) => {
     clearTimeout(editTimer);
     // a preset, Reset all, Surprise or undoing one changes many params at once: show it from the start
     if (replayNext || keys.length > 1) { replay(); return; }
     editTimer = window.setTimeout(() => regenerate({ replay: P.replayOnEdit }), P.replayOnEdit ? 120 : 0);
-  },
-  redraw: redrawToCurrent,
+  }),
+  redraw: unlessRecording(redrawToCurrent),
   layout: refit,
-  rebuild3D() { clear(); build3D(); },
+  rebuild3D: unlessRecording(() => { clear(); build3D(); }),
   onPlaybackSpeed() {
+    if (recording) return;
     // finished already? replay so the new speed is visible right away
     if (sim && playT >= endTime()) {
       clearTimeout(speedTimer);
@@ -243,6 +380,8 @@ const { ui, tipInfo } = createControls($('pane'), P, state, {
   copyParams,
   pickMedia: () => fileInput.click(),
   clearMedia: resetMedia,
+  record: startRecording,
+  recordSettings: updateRecordInfo,
 });
 
 // ---------------------------------------------------------------------------
@@ -251,16 +390,21 @@ const { ui, tipInfo } = createControls($('pane'), P, state, {
 
 // the whole stage takes clicks: a click in the padding snaps to the nearest canvas edge
 stage.addEventListener('pointerdown', (e) => {
-  if (e.button !== 0) return;
+  if (e.button !== 0 || recording) return;
   const r = canvas.getBoundingClientRect();
   const at = (v: number) => +Math.min(1, Math.max(0, v)).toFixed(3);
   setAndReplay({ originX: at((e.clientX - r.left) / r.width), originY: at((e.clientY - r.top) / r.height) }, 'Move impact');
 });
 
 window.addEventListener('keydown', (e) => {
+  if (recording) {
+    if (e.key === 'Escape') cancelRecording = true;
+    return;
+  }
   if (isTyping(e.target) || (e.target as Element | null)?.closest?.('#pane')) return;
   if (e.code === 'Space') { e.preventDefault(); replay(); }
   if (e.key === 'r') newSeed();
+  if (e.key === 'v') startRecording();
 });
 
 const dropHint = $('drop');
@@ -271,6 +415,7 @@ window.addEventListener('dragleave', () => { if (--dragDepth <= 0) { dragDepth =
 window.addEventListener('dragover', (e) => e.preventDefault());
 window.addEventListener('drop', (e) => {
   e.preventDefault();
+  if (recording) { dragDepth = 0; setDropHint(false); return; }
   dragDepth = 0;
   setDropHint(false);
   const file = e.dataTransfer?.files?.[0];
@@ -280,6 +425,7 @@ window.addEventListener('drop', (e) => {
 
 // ⌘V / Ctrl+V: media loads like a drop, "Copy params" text is applied
 window.addEventListener('paste', (e) => {
+  if (recording) return;
   const file = [...(e.clipboardData?.files ?? [])].find((f) => /^(image|video)\//.test(f.type));
   if (file) {
     e.preventDefault();
