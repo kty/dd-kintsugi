@@ -3,9 +3,9 @@
 // params object and reports rebuild work and button presses through handlers.
 
 import { createPane, type KeysConfig } from '@kty/tweakpane-plus';
-import { CANVAS_KEYS, CANVAS_MAX, CANVAS_MIN, DEFAULTS, DRIFT_KEYS, LOOK_KEYS, PANE_ID, PLAYBACK_KEYS, presetPatch, SCENE_3D_KEYS, type ParamKey, type Params } from '@/core/params';
-import { PRESETS } from '@/core/presets';
+import { CANVAS_KEYS, CANVAS_MAX, CANVAS_MIN, DEFAULTS, DRIFT_KEYS, LOOK_KEYS, PANE_ID, PLAYBACK_KEYS, SCENE_3D_KEYS, type ParamKey, type Params } from '@/core/params';
 import type { Quality } from '@/lib/recorder';
+import { addDriftMotion, addDriftTurn, addShapeFolders, presetRecipes } from './simPanel';
 import { attachTips } from './tips';
 
 // Readouts live outside the params object: everything in params is saved,
@@ -100,7 +100,7 @@ export function createControls(container: HTMLElement, P: Params, state: Control
     params: P,
     defaults: DEFAULTS,
     keys,
-    presets: Object.fromEntries(Object.entries(PRESETS).map(([name, p]) => [name, presetPatch(p)])),
+    presets: presetRecipes(),
     appendPanels: false,
   });
   const { pane } = ui;
@@ -131,39 +131,7 @@ export function createControls(container: HTMLElement, P: Params, state: Control
   actions.addButton({ title: '📋 Copy params' }).on('click', h.copyParams);
   ui.addActions(actions);
 
-  const fShape = pane.addFolder({ title: 'Impact', expanded: false });
-  fShape.addBinding(P, 'seed', { min: 0, max: 99999, step: 1 });
-  fShape.addBinding(P, 'originX', { min: 0, max: 1, step: 0.01, label: 'origin x' });
-  fShape.addBinding(P, 'originY', { min: 0, max: 1, step: 0.01, label: 'origin y' });
-  fShape.addBinding(P, 'cracks', { min: 1, max: 24, step: 1, label: 'primary cracks' });
-  fShape.addBinding(P, 'spread', { min: 0, max: 360, step: 1, label: 'fan spread°' });
-  fShape.addBinding(P, 'direction', { min: -180, max: 180, step: 1, label: 'fan direction°' });
-  fShape.addBinding(P, 'angleJitter', { min: 0, max: 90, step: 1, label: 'angle jitter°' });
-
-  const fGrowth = pane.addFolder({ title: 'Growth', expanded: false });
-  fGrowth.addBinding(P, 'maxLength', { min: 50, max: 4000, step: 10, label: 'length' });
-  fGrowth.addBinding(P, 'lengthFalloff', { min: 0.1, max: 1.2, step: 0.01, label: 'length falloff' });
-  fGrowth.addBinding(P, 'speed', { min: 0.5, max: 40, step: 0.5 });
-  fGrowth.addBinding(P, 'speedFalloff', { min: 0.3, max: 1.2, step: 0.01, label: 'speed falloff' });
-  fGrowth.addBinding(P, 'maxDepth', { min: 0, max: 12, step: 1, label: 'max depth' });
-  fGrowth.addBinding(P, 'maxCracks', { min: 1, max: 2000, step: 1, label: 'max cracks' });
-
-  const fBranch = pane.addFolder({ title: 'Branching', expanded: false });
-  fBranch.addBinding(P, 'branchChance', { min: 0, max: 6, step: 0.05, label: 'amount /100px' });
-  fBranch.addBinding(P, 'branchAngle', { min: 0, max: 120, step: 1, label: 'angle°' });
-  fBranch.addBinding(P, 'branchAngleJitter', { min: 0, max: 60, step: 1, label: 'angle jitter°' });
-  fBranch.addBinding(P, 'forkSymmetry', { min: 0, max: 1, step: 0.01, label: 'Y-fork ratio' });
-  fBranch.addBinding(P, 'minBranchSpacing', { min: 0, max: 300, step: 1, label: 'min spacing' });
-  fBranch.addBinding(P, 'stopOnHit', { label: 'stop at cracks' });
-
-  const fPath = pane.addFolder({ title: 'Line character', expanded: false });
-  fPath.addBinding(P, 'stepSize', { min: 1, max: 30, step: 0.5, label: 'step (angularity)' });
-  fPath.addBinding(P, 'wander', { min: 0, max: 90, step: 1, label: 'meander°' });
-  fPath.addBinding(P, 'wanderWavelength', { min: 20, max: 1500, step: 5, label: 'meander scale' });
-  fPath.addBinding(P, 'jitter', { min: 0, max: 60, step: 0.5, label: 'roughness°' });
-  fPath.addBinding(P, 'curl', { min: -60, max: 60, step: 0.5, label: 'bend°/100px' });
-  fPath.addBinding(P, 'curlVariance', { min: 0, max: 60, step: 0.5, label: 'bend variance' });
-  fPath.addBinding(P, 'radialPull', { min: 0, max: 1, step: 0.01, label: 'radial pull' });
+  addShapeFolders(pane, P);
 
   const fLook = pane.addFolder({ title: 'Look', expanded: false });
   fLook.addBinding(P, 'showLines', { label: 'show lines' });
@@ -181,18 +149,10 @@ export function createControls(container: HTMLElement, P: Params, state: Control
   fPorc.addButton({ title: '✕ Reset to default' }).on('click', h.clearMedia);
   fPorc.addBinding(P, 'mediaFit', { label: 'fit', options: { contain: 'contain', cover: 'cover' } });
   fPorc.addBinding(P, 'mediaScale', { min: 0.2, max: 1.5, step: 0.01, label: 'scale' });
-  fPorc.addBinding(P, 'driftSpeed', { min: 0, max: 2, step: 0.005, label: 'drift speed' });
-  fPorc.addBinding(P, 'driftSpread', { min: 0, max: 180, step: 1, label: 'drift spread°' });
-  fPorc.addBinding(P, 'gravity', { min: 0, max: 0.2, step: 0.001, label: 'gravity' });
-  fPorc.addBinding(P, 'impactFalloff', { min: 0, max: 3, step: 0.01, label: 'impact falloff' });
+  addDriftMotion(fPorc, P);
   fPorc.addBinding(P, 'render3d', { label: '3D shards' });
   fPorc.addBinding(P, 'thickness', { min: 0, max: 40, step: 0.5, label: 'thickness' });
-  fPorc.addBinding(P, 'spin', { min: 0, max: 60, step: 0.1, label: 'spin°/100f' });
-  fPorc.addBinding(P, 'tumble', { min: 0, max: 60, step: 0.1, label: 'tumble°/100f' });
-  fPorc.addBinding(P, 'depthDrift', { min: 0, max: 2, step: 0.01, label: 'depth drift' });
-  fPorc.addBinding(P, 'driftEase', { min: 1, max: 600, step: 1, label: 'ease-in (f)' });
-  fPorc.addBinding(P, 'anchorLargest', { label: 'anchor largest' });
-  fPorc.addBinding(P, 'shardEdges', { label: 'shard edges' });
+  addDriftTurn(fPorc, P);
 
   // Playback speed is shown on a log slider, so the widget binds to a proxy
   // outside params and writes `playbackSpeed` through the pipeline. One drag is

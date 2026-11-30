@@ -12,18 +12,15 @@
 //    normals and media UVs on every vertex.
 //  - collisions: each shard keeps its outline (`poly`, local coords) and its
 //    transform lives in `pos` / `quat`, so a physics step can own those
-//    instead of the closed-form drift in update().
+//    instead of the closed-form drift (shardPose3D in sim/drift.ts).
 
 import * as THREE from 'three';
-import type { Params } from '@/core/params';
 import { DEG } from '@/core/random';
 import type { Rect } from '@/media';
 import { simplePolygons, type Face, type Shards } from '@/sim/shards';
-import { driftPose, isReleased, tumbleOf, type DriftParams } from './porcelain';
+import { shardPose3D, type Porcelain3DParams } from '@/sim/drift';
 
 const FOV = 30;
-
-export type Porcelain3DParams = DriftParams & Pick<Params, 'tumble'>;
 
 export interface Shard3D {
   f: Face;
@@ -31,8 +28,6 @@ export interface Shard3D {
   geo: THREE.ExtrudeGeometry;
   /** main outline (simple polygon) in local (centroid-relative, y-up) coords */
   poly: THREE.Vector2[];
-  tumbleR: number;
-  tiltAxis: THREE.Vector3;
   pos: THREE.Vector3;
   quat: THREE.Quaternion;
 }
@@ -55,8 +50,8 @@ export class Porcelain3D {
   private mediaEl: HTMLImageElement | HTMLVideoElement | null = null;
   private lineTex: THREE.CanvasTexture | null = null;
   private mats: { body: THREE.Material[]; lines: THREE.Material[] } | null = null;
-  private readonly qSpin = new THREE.Quaternion();
-  private readonly qTumble = new THREE.Quaternion();
+  /** seed of the current build: picks each shard's tumble (tumbleOf) */
+  private seed = 0;
 
   constructor(private lineCanvas: HTMLCanvasElement) {
     this.renderer.setClearColor(0x000000, 1);
@@ -147,6 +142,7 @@ export class Porcelain3D {
   /** rect = media rect on the logical canvas. */
   build(sh: Shards | null, media: HTMLImageElement | HTMLVideoElement | null, rect: Rect | null, opts: BuildOptions): void {
     this.disposeAll();
+    this.seed = opts.seed;
     if (!sh || !media || !rect) return;
     const mats = (this.mats = this.makeMaterials(this.getMediaTex(media), rect));
     const depth = Math.max(0.01, opts.thickness);
@@ -172,35 +168,22 @@ export class Porcelain3D {
       obj.position.set(f.cx, -f.cy, 0);
       this.scene.add(obj);
 
-      const { axisAng, rate } = tumbleOf(opts.seed, f);
       this.shards.push({
         f, obj, geo, poly,
-        tumbleR: rate,
-        tiltAxis: new THREE.Vector3(Math.cos(axisAng), Math.sin(axisAng), 0),
         pos: obj.position,
         quat: obj.quaternion,
       });
     }
   }
 
-  /** Same drift model as the 2D renderer, plus z translation and out-of-plane tumble. */
+  /** Same drift model as the 2D renderer, plus z translation and out-of-plane tumble (shardPose3D). */
   update(t: number, P: Porcelain3DParams, exits: Float64Array): void {
-    const D = this.camDist;
     for (const s of this.shards) {
       const f = s.f;
       s.obj.visible = t < exits[f.id]!;
-      if (!isReleased(P, f, t)) {
-        s.pos.set(f.cx, -f.cy, 0);
-        s.quat.identity();
-        continue;
-      }
-      const p = driftPose(P, f, t);
-      // depthDrift keeps its 2D meaning: z chosen to give the same apparent scale
-      const z = Math.min(D * 0.85, D * (1 - 1 / Math.max(0.2, 1 + p.depth)));
-      s.pos.set(f.cx + p.x, -(f.cy + p.y), z);
-      this.qSpin.set(0, 0, Math.sin(-p.rot / 2), Math.cos(-p.rot / 2));
-      this.qTumble.setFromAxisAngle(s.tiltAxis, (s.tumbleR * P.tumble * DEG * p.d) / 100);
-      s.quat.copy(this.qSpin).multiply(this.qTumble);
+      const p = shardPose3D(P, f, t, this.seed, this.camDist);
+      s.pos.set(p.x, p.y, p.z);
+      s.quat.set(p.qx, p.qy, p.qz, p.qw);
     }
   }
 
