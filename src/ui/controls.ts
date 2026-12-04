@@ -49,6 +49,8 @@ export interface ControlsHandlers {
   copyParams(): void;
   pickMedia(): void;
   clearMedia(): void;
+  /** crack design mode turned on or off */
+  designMode(): void;
   /** start a recording, or cancel the one running */
   record(): void;
   /** a record setting changed: refresh the readout */
@@ -90,6 +92,7 @@ export function createControls(container: HTMLElement, P: Params, state: Control
     else if (LOOK_KEYS.has(k)) keys[k] = { effect: redraw };
     else keys[k] = { effect: rebuild, covers: [redraw] };
   }
+  keys.designMode = { presets: false, effect: () => h.designMode() };
   keys.playbackSpeed = { presets: false, effect: () => { syncSlowmo(); h.onPlaybackSpeed(); } };
 
   const ui = createPane({
@@ -104,6 +107,8 @@ export function createControls(container: HTMLElement, P: Params, state: Control
     appendPanels: false,
   });
   const { pane } = ui;
+
+  pane.addBinding(P, 'designMode', { label: 'design mode (d)' });
 
   const fPresets = pane.addFolder({ title: 'Presets', expanded: false });
   ui.addPresets(fPresets);

@@ -1,6 +1,6 @@
 import './style.css';
 import { isTyping } from '@kty/tweakpane-plus';
-import { clampCanvasDim, DEFAULTS, initialParams, parseParams, type ParamKey, type Params } from '@/core/params';
+import { clampCanvasDim, DEFAULTS, FROZEN_DRIFT, initialParams, parseParams, type ParamKey, type Params } from '@/core/params';
 import { PRESETS, surpriseValues } from '@/core/presets';
 import { mulberry32 } from '@/core/random';
 import { Porcelain } from '@/media';
@@ -51,15 +51,21 @@ const state: ControlsState = {
   record: { fps: 30, scale: 1, quality: 'High', info: '' },
 };
 
+// Crack design mode: the finished pattern, pieces held together. A recording
+// always plays the real replay.
+const designing = () => P.designMode && !recording;
+// the params the shards are posed with: drift frozen while designing
+const RP = () => (designing() ? { ...P, ...FROZEN_DRIFT } : P);
+
 // what the shard exit test sees: the canvas and, in 3D, the slabs
 const exitView = (s: Sim): ExitView => ({
   W: view.W, H: view.H, duration: s.duration,
-  slab: use3D() ? { thickness: P.thickness, seed: P.seed, tumble: P.tumble } : null,
+  slab: use3D() ? { thickness: P.thickness, seed: P.seed, tumble: RP().tumble } : null,
 });
-const exits = (s: Sim) => (s.shards ? shardExits(P, s.shards, exitView(s)) : new Float64Array());
+const exits = (s: Sim) => (s.shards ? shardExits(RP(), s.shards, exitView(s)) : new Float64Array());
 
 // sim time at which everything stops moving: the last crack, or the last shard drifting off screen
-const endTime = () => (!sim ? 0 : sim.shards && porcelain.loaded ? settleTime(P, sim.shards, exitView(sim)) : sim.duration);
+const endTime = () => (!sim ? 0 : sim.shards && porcelain.loaded && !designing() ? settleTime(P, sim.shards, exitView(sim)) : sim.duration);
 
 // ---------------------------------------------------------------------------
 // Rendering
@@ -123,7 +129,7 @@ function regenerate({ replay }: { replay: boolean }) {
   });
   clear();
   build3D();
-  if (replay) { playT = 0; holdUntil = 0; }
+  if (replay && !designing()) { playT = 0; holdUntil = 0; }
   else { playT = endTime(); if (!porcelain.loaded) lines.drawUpTo(sim, playT); }
 }
 
@@ -145,14 +151,14 @@ function drawPorcelainFrame(sim: Sim) {
     ctx.fillRect(0, 0, view.W, view.H);
     return;
   }
-  renderPorcelain({ ctx, P, sim, source: porcelain.el, rect, width: view.W, height: view.H, t: playT, exits: exits(sim) });
+  renderPorcelain({ ctx, P: RP(), sim, source: porcelain.el, rect, width: view.W, height: view.H, t: playT, exits: exits(sim) });
 }
 
 function draw3DFrame(sim: Sim) {
   // lines grow on the (transparent) 2D canvas, uploaded only while they change
   const dirty = linesT < sim.duration && playT !== linesT;
   if (dirty) { lines.drawUpTo(sim, playT); linesT = playT; }
-  p3d.update(playT, P, exits(sim));
+  p3d.update(playT, RP(), exits(sim));
   p3d.render(dirty);
 }
 
@@ -170,7 +176,7 @@ function frame(now: number) {
       state.stats.progress = (playT / end) * 100;
       if (!porcelain.loaded) lines.drawUpTo(sim, playT);
       if (playT >= end) holdUntil = now + P.holdSeconds * 1000;
-    } else if (P.autoLoop && now > holdUntil) {
+    } else if (P.autoLoop && !designing() && now > holdUntil) {
       setAndReplay({ seed: (P.seed + 1) % 100000 }, 'Auto loop');
     }
     p3d.setVisible(use3D());
@@ -365,6 +371,12 @@ const { ui, tipInfo, recordButton } = createControls($('pane'), P, state, {
       speedTimer = window.setTimeout(replay, 250);
     }
   },
+  designMode: unlessRecording(() => {
+    clearTimeout(editTimer);
+    // on: jump to the finished pattern; off: play it out from the hit
+    regenerate({ replay: !P.designMode });
+    state.stats.progress = P.designMode ? 100 : 0;
+  }),
   replay,
   newSeed,
   surprise: () => ui.set(surpriseValues(P), { label: 'Surprise me' }),
@@ -396,6 +408,7 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'Space') { e.preventDefault(); replay(); }
   if (e.key === 'r') newSeed();
   if (e.key === 'v') startRecording();
+  if (e.key === 'd') ui.set({ designMode: !P.designMode }, { label: 'Design mode' });
 });
 
 const dropHint = $('drop');

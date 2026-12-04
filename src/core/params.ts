@@ -67,6 +67,9 @@ export const DEFAULTS = {
   render3d: true, // three.js slabs instead of the flat canvas
   thickness: 5, // shard slab thickness (px, 3D only)
 
+  // crack design mode: the finished pattern, shards held in place, no animation
+  designMode: false,
+
   // playback
   playbackSpeed: 0.25, // sim frames per 1/60 s (log slider in the GUI)
   autoLoop: false,
@@ -80,7 +83,10 @@ export type ParamKey = keyof Params;
 export const LOOK_KEYS = new Set<ParamKey>([
   'lineWidth', 'widthFalloff', 'taper', 'widthNoise', 'minWidth', 'junctionBlob', 'showLines', 'lineColor',
 ]);
-export const PLAYBACK_KEYS = new Set<ParamKey>(['playbackSpeed', 'autoLoop', 'holdSeconds', 'replayOnEdit']);
+export const PLAYBACK_KEYS = new Set<ParamKey>(['playbackSpeed', 'autoLoop', 'holdSeconds', 'replayOnEdit', 'designMode']);
+
+/** Drift values that hold every shard at rest: what crack design mode renders with. */
+export const FROZEN_DRIFT = { driftSpeed: 0, gravity: 0, spin: 0, tumble: 0, depthDrift: 0 } satisfies Partial<Params>;
 export const DRIFT_KEYS = new Set<ParamKey>([
   'driftSpeed', 'driftSpread', 'impactFalloff', 'spin', 'tumble', 'depthDrift', 'driftEase', 'gravity', 'anchorLargest', 'shardEdges',
 ]);

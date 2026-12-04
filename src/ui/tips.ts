@@ -100,6 +100,7 @@ export const TIPS: Record<string, Tip> = {
   // playback
   slowmo: { d: 'How fast the animation plays. ×1 is normal, fractions are slow motion.', hi: 'faster', lo: 'painfully slow' },
   progress: { d: 'How far through the animation you are.' },
+  designMode: { d: 'Shows the finished crack pattern at once, with drift, spin and gravity off so the pieces stay together. Every edit redraws instantly. Toggle with d.' },
   replayOnEdit: { d: 'When on, changing a setting restarts the animation from the hit. When off, you see the finished result immediately.' },
   autoLoop: { d: 'When finished, wait a moment, roll a new seed and play again. Endless screensaver mode.' },
   holdSeconds: { d: 'How long to pause on the finished picture before auto loop starts the next one.', hi: 'longer pause', lo: 'jump straight to the next' },
