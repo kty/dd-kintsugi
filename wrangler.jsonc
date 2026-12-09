@@ -1,0 +1,10 @@
+{
+  "name": "dd-kintsugi",
+  "compatibility_date": "2025-08-30",
+  "assets": {
+    "directory": "dist"
+  },
+  // Required by `wrangler preview`, the deploy command non-production builds
+  // run. Empty on purpose: everything a Preview needs lives at the top level.
+  "previews": {}
+}
