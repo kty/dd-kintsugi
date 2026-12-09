@@ -14,6 +14,9 @@ export {
   driftPose, isReleased, rotateByQuat, shardPose3D, tumbleOf,
   type DriftParams, type DriftPose, type Porcelain3DParams, type ShardPose3D,
 } from './sim/drift';
-export { DEFAULTS, DRIFT_KEYS, parseParams, presetPatch, type ParamKey, type Params } from './core/params';
+// How thick a crack's line is along its length, and its junction pools: what
+// this app's renderers stroke with, for apps that paint the lines themselves.
+export { junctionRadius, resetWidths, widthAt, type WidthParams } from './render/width';
+export { DEFAULTS, DRIFT_KEYS, LOOK_KEYS, parseParams, presetPatch, type ParamKey, type Params } from './core/params';
 export { PRESETS, surpriseValues } from './core/presets';
 export { mulberry32, type Rng } from './core/random';

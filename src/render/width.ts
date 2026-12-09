@@ -1,6 +1,6 @@
-import type { Params } from '@/core/params';
-import { noise1 } from '@/core/random';
-import type { Crack, Junction } from '@/sim/types';
+import type { Params } from '../core/params';
+import { noise1 } from '../core/random';
+import type { Crack, Junction } from '../sim/types';
 
 export type WidthParams = Pick<Params, 'lineWidth' | 'widthFalloff' | 'taper' | 'widthNoise' | 'minWidth' | 'junctionBlob'>;
 
