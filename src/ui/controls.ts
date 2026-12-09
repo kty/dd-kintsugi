@@ -3,7 +3,7 @@
 // params object and reports rebuild work and button presses through handlers.
 
 import { createPane, type KeysConfig } from '@kty/tweakpane-plus';
-import { CANVAS_KEYS, CANVAS_MAX, CANVAS_MIN, DEFAULTS, DRIFT_KEYS, LOOK_KEYS, PANE_ID, PLAYBACK_KEYS, SCENE_3D_KEYS, type ParamKey, type Params } from '@/core/params';
+import { CANVAS_KEYS, CANVAS_MAX, CANVAS_MIN, DEFAULTS, DRIFT_KEYS, KINTSUGI_KEYS, LOOK_KEYS, PANE_ID, PLAYBACK_KEYS, SCENE_3D_KEYS, type ParamKey, type Params } from '@/core/params';
 import type { Quality } from '@/lib/recorder';
 import { addDriftMotion, addDriftTurn, addShapeFolders, presetRecipes } from './simPanel';
 import { attachTips } from './tips';
@@ -51,6 +51,10 @@ export interface ControlsHandlers {
   clearMedia(): void;
   /** crack design mode turned on or off */
   designMode(): void;
+  /** kintsugi mode turned on or off */
+  kintsugiMode(): void;
+  /** the lacquer's timing or look changed */
+  kintsugiLook(): void;
   /** start a recording, or cancel the one running */
   record(): void;
   /** a record setting changed: refresh the readout */
@@ -90,9 +94,11 @@ export function createControls(container: HTMLElement, P: Params, state: Control
     else if (DRIFT_KEYS.has(k)) keys[k] = {}; // read every frame, nothing to rebuild
     else if (SCENE_3D_KEYS.has(k)) keys[k] = { effect: () => h.rebuild3D() };
     else if (LOOK_KEYS.has(k)) keys[k] = { effect: redraw };
+    else if (KINTSUGI_KEYS.has(k)) keys[k] = { effect: () => h.kintsugiLook() };
     else keys[k] = { effect: rebuild, covers: [redraw] };
   }
   keys.designMode = { presets: false, effect: () => h.designMode() };
+  keys.kintsugiMode = { presets: false, effect: () => h.kintsugiMode() };
   keys.playbackSpeed = { presets: false, effect: () => { syncSlowmo(); h.onPlaybackSpeed(); } };
 
   const ui = createPane({
@@ -109,6 +115,7 @@ export function createControls(container: HTMLElement, P: Params, state: Control
   const { pane } = ui;
 
   pane.addBinding(P, 'designMode', { label: 'design mode (d)' });
+  pane.addBinding(P, 'kintsugiMode', { label: 'kintsugi mode (k)' });
 
   const fPresets = pane.addFolder({ title: 'Presets', expanded: false });
   ui.addPresets(fPresets);
@@ -147,6 +154,24 @@ export function createControls(container: HTMLElement, P: Params, state: Control
   fLook.addBinding(P, 'widthNoise', { min: 0, max: 1, step: 0.01, label: 'lumpiness' });
   fLook.addBinding(P, 'minWidth', { min: 0.1, max: 4, step: 0.05, label: 'min width' });
   fLook.addBinding(P, 'junctionBlob', { min: 0, max: 6, step: 0.05, label: 'junction pool' });
+
+  // kintsugi mode: the repair's timing, then the lacquer's shape, then its gold
+  const fKin = pane.addFolder({ title: 'Kintsugi', expanded: false });
+  fKin.addBinding(P, 'flySeconds', { min: 1, max: 40, step: 0.1, label: 'fly back (s)' });
+  fKin.addBinding(P, 'coats', { min: 1, max: 12, step: 1, label: 'coats' });
+  fKin.addBinding(P, 'coatSeconds', { min: 0.1, max: 10, step: 0.05, label: 'coat time (s)' });
+  fKin.addBinding(P, 'coatPause', { min: 0, max: 10, step: 0.05, label: 'drying pause (s)' });
+  fKin.addBinding(P, 'lacquerWidth', { min: 0.5, max: 40, step: 0.1, label: 'coat width' });
+  fKin.addBinding(P, 'lacquerLumps', { min: 0, max: 1, step: 0.01, label: 'lumpiness' });
+  fKin.addBinding(P, 'lacquerFlow', { min: 0, max: 40, step: 0.1, label: 'flow' });
+  fKin.addBinding(P, 'lacquerEdge', { min: 0.02, max: 1, step: 0.01, label: 'edge level' });
+  fKin.addBinding(P, 'lacquerPools', { min: 0, max: 6, step: 0.05, label: 'junction pools' });
+  fKin.addBinding(P, 'lacquerColor', { label: 'gold' });
+  fKin.addBinding(P, 'lacquerShine', { label: 'highlight' });
+  fKin.addBinding(P, 'lacquerGloss', { min: 0, max: 2, step: 0.01, label: 'gloss' });
+  fKin.addBinding(P, 'lacquerRelief', { min: 0, max: 4, step: 0.01, label: 'relief' });
+  fKin.addBinding(P, 'lacquerLight', { min: -180, max: 180, step: 1, label: 'light from°' });
+  fKin.addBinding(P, 'crackFade', { min: 0, max: 1, step: 0.01, label: 'crack lines' });
 
   const fPorc = pane.addFolder({ title: 'Porcelain & shards', expanded: false });
   fPorc.addBinding(state.media, 'file', { readonly: true, label: 'media' });

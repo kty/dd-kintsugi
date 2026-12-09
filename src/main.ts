@@ -7,6 +7,8 @@ import { Porcelain } from '@/media';
 import { LineRenderer } from '@/render/lines';
 import { renderPorcelain, settleTime, shardExits, type ExitView } from '@/render/porcelain';
 import { Porcelain3D } from '@/render/porcelain3d';
+import { LacquerPainter } from '@/render/lacquer';
+import { repairTimeline, seamGeometry, simTimeAt, type RepairTimeline } from '@/sim/repair';
 import { resetWidths } from '@/render/width';
 import { buildShards } from '@/sim/shards';
 import { simulate } from '@/sim/simulate';
@@ -38,12 +40,16 @@ const porcelain = new Porcelain(() => {
 
 // 3D porcelain: the 2D canvas becomes a transparent line layer, used as a texture
 const p3d = new Porcelain3D(canvas);
-const use3D = () => porcelain.loaded && P.render3d;
+// kintsugi mode's gold is a 3D surface: it always shows in the 3D view
+const use3D = () => porcelain.loaded && (P.render3d || P.kintsugiMode);
+const lacquer = new LacquerPainter();
 let linesT = -1; // sim time the line layer was last drawn up to
 
 let sim: Sim | null = null;
 let playT = 0;
 let holdUntil = 0;
+/** kintsugi mode: seconds into the repair (the break in reverse, then the coats) */
+let repairT = 0;
 
 const state: ControlsState = {
   stats: { statCracks: 0, statSegments: 0, statFrames: 0, statShards: 0, progress: 0 },
@@ -66,6 +72,15 @@ const exits = (s: Sim) => (s.shards ? shardExits(RP(), s.shards, exitView(s)) : 
 
 // sim time at which everything stops moving: the last crack, or the last shard drifting off screen
 const endTime = () => (!sim ? 0 : sim.shards && porcelain.loaded && !designing() ? settleTime(P, sim.shards, exitView(sim)) : sim.duration);
+
+// Kintsugi mode: the break plays backwards from the moment every piece has
+// flown off, and lacquer is laid on each seam once both its pieces are home.
+const repairing = () => P.kintsugiMode && porcelain.loaded && !!sim?.shards;
+function timeline(): RepairTimeline | null {
+  if (!sim?.shards || !porcelain.loaded) return null;
+  const forwardEnd = settleTime(P, sim.shards, exitView(sim));
+  return repairTimeline(P, sim.shards, seamGeometry(sim, sim.shards), forwardEnd);
+}
 
 // ---------------------------------------------------------------------------
 // Rendering
@@ -91,6 +106,7 @@ function resize(): boolean {
   const bw = Math.round(view.W * k), bh = Math.round(view.H * k);
   if (canvas.width === bw && canvas.height === bh && k === view.dpr) return false;
   view.dpr = k;
+  lacquer.resize(view.W, view.H);
   canvas.width = bw;
   canvas.height = bh;
   ctx.setTransform(k, 0, 0, k, 0, 0);
@@ -102,6 +118,7 @@ function clear() {
   else { ctx.fillStyle = '#000'; ctx.fillRect(0, 0, view.W, view.H); }
   lines.reset(sim);
   linesT = -1;
+  lacquer.invalidate();
 }
 
 function build3D() {
@@ -129,6 +146,12 @@ function regenerate({ replay }: { replay: boolean }) {
   });
   clear();
   build3D();
+  if (repairing()) {
+    repairT = replay && !designing() ? 0 : timeline()!.end;
+    holdUntil = 0;
+    state.stats.progress = repairT > 0 ? 100 : 0;
+    return;
+  }
   if (replay && !designing()) { playT = 0; holdUntil = 0; }
   else { playT = endTime(); if (!porcelain.loaded) lines.drawUpTo(sim, playT); }
 }
@@ -154,7 +177,23 @@ function drawPorcelainFrame(sim: Sim) {
   renderPorcelain({ ctx, P: RP(), sim, source: porcelain.el, rect, width: view.W, height: view.H, t: playT, exits: exits(sim) });
 }
 
+// kintsugi mode at repair second repairT: pieces flying home, lacquer on the seams
+function drawRepairFrame(sim: Sim, tl: RepairTimeline) {
+  playT = simTimeAt(P, tl, repairT);
+  // the whole crack pattern, toned down: the lacquer covers it as it goes on
+  const dirty = linesT !== sim.duration;
+  if (dirty) { lines.drawUpTo(sim, sim.duration); linesT = sim.duration; }
+  p3d.setLineOpacity(P.crackFade);
+  const mapDirty = lacquer.paint(P, seamGeometry(sim, sim.shards!), tl, repairT, porcelain.rect(P, view.W, view.H));
+  p3d.setLacquer(lacquer.canvas);
+  p3d.updateLacquer(P, mapDirty);
+  p3d.update(playT, RP(), exits(sim));
+  p3d.render(dirty);
+}
+
 function draw3DFrame(sim: Sim) {
+  p3d.setLacquer(null);
+  p3d.setLineOpacity(1);
   // lines grow on the (transparent) 2D canvas, uploaded only while they change
   const dirty = linesT < sim.duration && playT !== linesT;
   if (dirty) { lines.drawUpTo(sim, playT); linesT = playT; }
@@ -169,7 +208,19 @@ function frame(now: number) {
   // sim time advances 60 sim-frames per real second at ×1, independent of display refresh rate
   const dt = lastNow ? Math.min(0.1, (now - lastNow) / 1000) : 0;
   lastNow = now;
-  if (sim) {
+  const tl = repairing() ? timeline() : null;
+  if (sim && tl) {
+    if (designing()) repairT = tl.end;
+    if (repairT < tl.end) {
+      repairT = Math.min(tl.end, repairT + dt);
+      state.stats.progress = (repairT / tl.end) * 100;
+      if (repairT >= tl.end) holdUntil = now + P.holdSeconds * 1000;
+    } else if (P.autoLoop && !designing() && now > holdUntil) {
+      setAndReplay({ seed: (P.seed + 1) % 100000 }, 'Auto loop');
+    }
+    p3d.setVisible(true);
+    drawRepairFrame(sim, tl);
+  } else if (sim) {
     const end = endTime();
     if (playT < end) {
       playT = Math.min(end, playT + dt * 60 * P.playbackSpeed);
@@ -205,10 +256,11 @@ const recOverlay = $('rec');
 function recordPlan() {
   const { fps, scale } = state.record;
   const speed = P.playbackSpeed > 0 ? P.playbackSpeed : 1;
-  const end = endTime();
-  const seconds = end / (SIM_FPS * speed) + Math.max(0, P.holdSeconds);
+  const tl = repairing() ? timeline() : null;
+  const end = tl ? tl.end : endTime();
+  const seconds = (tl ? end : end / (SIM_FPS * speed)) + Math.max(0, P.holdSeconds);
   return {
-    end, speed, seconds, fps,
+    end, speed, seconds, fps, tl,
     frames: frameCount(seconds, fps),
     width: even(clampCanvasDim(P.canvasWidth) * scale),
     height: even(clampCanvasDim(P.canvasHeight) * scale),
@@ -271,16 +323,20 @@ async function startRecording() {
         build3D();
         p3d.setVisible(use3D());
         playT = 0;
+        repairT = 0;
       },
       prepare: video && videoDur
         ? async (_i, t) => { await seekVideo(video, t % videoDur); p3d.refreshMedia(); }
         : undefined,
       render(_i, t) {
         const s = sim!;
-        playT = Math.min(plan.end, t * SIM_FPS * plan.speed);
-        if (use3D()) draw3DFrame(s);
-        else if (porcelain.loaded) drawPorcelainFrame(s);
-        else lines.drawUpTo(s, playT);
+        if (plan.tl) { repairT = Math.min(plan.end, t); drawRepairFrame(s, plan.tl); }
+        else {
+          playT = Math.min(plan.end, t * SIM_FPS * plan.speed);
+          if (use3D()) draw3DFrame(s);
+          else if (porcelain.loaded) drawPorcelainFrame(s);
+          else lines.drawUpTo(s, playT);
+        }
         const src = use3D() ? p3d.renderer.domElement : canvas;
         outCtx.drawImage(src, 0, 0, out.width, out.height);
       },
@@ -305,7 +361,7 @@ async function startRecording() {
     video?.play().catch(() => {});
     // back to the live view: replay, picking up anything edited (undo, keys) meanwhile
     if (editedWhileRecording) regenerate({ replay: true });
-    else { clear(); build3D(); playT = 0; holdUntil = 0; }
+    else { clear(); build3D(); playT = 0; repairT = 0; holdUntil = 0; }
   }
 }
 
@@ -371,6 +427,13 @@ const { ui, tipInfo, recordButton } = createControls($('pane'), P, state, {
       speedTimer = window.setTimeout(replay, 250);
     }
   },
+  kintsugiMode: unlessRecording(() => {
+    clearTimeout(editTimer);
+    // the 3D view may have just been switched on for the gold: rebuild it
+    regenerate({ replay: true });
+  }),
+  // the lacquer's timing or look changed: repaint it, the repair clock runs on
+  kintsugiLook: () => lacquer.invalidate(),
   designMode: unlessRecording(() => {
     clearTimeout(editTimer);
     // on: jump to the finished pattern; off: play it out from the hit
@@ -409,6 +472,7 @@ window.addEventListener('keydown', (e) => {
   if (e.key === 'r') newSeed();
   if (e.key === 'v') startRecording();
   if (e.key === 'd') ui.set({ designMode: !P.designMode }, { label: 'Design mode' });
+  if (e.key === 'k') ui.set({ kintsugiMode: !P.kintsugiMode }, { label: 'Kintsugi mode' });
 });
 
 const dropHint = $('drop');
@@ -453,7 +517,9 @@ new ResizeObserver(refit).observe(stage);
 Object.assign(window, {
   kintsugi: {
     P, DEFAULTS, PRESETS, replay,
-    get state() { return { playT, duration: sim?.duration }; },
+    get state() { return { playT, repairT, duration: sim?.duration, repairEnd: timeline()?.end }; },
+    /** kintsugi mode: jump to a second of the repair */
+    seekRepair: (seconds: number) => { repairT = Math.max(0, seconds); lacquer.invalidate(); },
     preset: (name: string) => ui.presets.apply(name),
     loadMediaUrl: (url: string, type: string, name?: string) => loadMedia(porcelain.loadUrl(url, type, name)),
     clearMedia: resetMedia,

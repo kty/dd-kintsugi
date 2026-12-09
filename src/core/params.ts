@@ -70,6 +70,25 @@ export const DEFAULTS = {
   // crack design mode: the finished pattern, shards held in place, no animation
   designMode: false,
 
+  // kintsugi mode: the break plays in reverse and gold lacquer seals each seam
+  // as its two pieces meet, coat after coat (render/lacquer.ts, kintsugi/repair.ts)
+  kintsugiMode: false,
+  flySeconds: 8, // how long the pieces take to fly back together
+  coats: 5, // layers of lacquer laid on each seam
+  coatSeconds: 1.2, // one coat: the brush running along a seam
+  coatPause: 0.6, // drying pause between coats
+  lacquerWidth: 5, // width of one coat's stroke (px)
+  lacquerLumps: 0.5, // uneven width along the seam
+  lacquerFlow: 6, // how far the lacquer runs and smooths over the detail (px)
+  lacquerEdge: 0.3, // where the edge of the lacquer sits: lower = spreads wider
+  lacquerPools: 1.2, // extra pools where seams meet
+  lacquerColor: '#c99a2e',
+  lacquerShine: '#fff1c2', // highlight colour
+  lacquerGloss: 0.7, // highlight strength
+  lacquerRelief: 1, // how raised and rounded the lacquer looks
+  lacquerLight: 135, // where the light comes from (deg, 0 = right, 90 = top)
+  crackFade: 0.15, // crack lines in kintsugi mode (0 = hidden, 1 = as set in Look)
+
   // playback
   playbackSpeed: 0.25, // sim frames per 1/60 s (log slider in the GUI)
   autoLoop: false,
@@ -83,7 +102,13 @@ export type ParamKey = keyof Params;
 export const LOOK_KEYS = new Set<ParamKey>([
   'lineWidth', 'widthFalloff', 'taper', 'widthNoise', 'minWidth', 'junctionBlob', 'showLines', 'lineColor',
 ]);
-export const PLAYBACK_KEYS = new Set<ParamKey>(['playbackSpeed', 'autoLoop', 'holdSeconds', 'replayOnEdit', 'designMode']);
+export const PLAYBACK_KEYS = new Set<ParamKey>(['playbackSpeed', 'autoLoop', 'holdSeconds', 'replayOnEdit', 'designMode', 'kintsugiMode']);
+
+/** Kintsugi mode's timing and the lacquer's look: replay the repair, no re-simulating. */
+export const KINTSUGI_KEYS = new Set<ParamKey>([
+  'flySeconds', 'coats', 'coatSeconds', 'coatPause', 'lacquerWidth', 'lacquerLumps', 'lacquerFlow', 'lacquerEdge',
+  'lacquerPools', 'lacquerColor', 'lacquerShine', 'lacquerGloss', 'lacquerRelief', 'lacquerLight', 'crackFade',
+]);
 
 /** Drift values that hold every shard at rest: what crack design mode renders with. */
 export const FROZEN_DRIFT = { driftSpeed: 0, gravity: 0, spin: 0, tumble: 0, depthDrift: 0 } satisfies Partial<Params>;
@@ -101,7 +126,7 @@ export const clampCanvasDim = (v: number) => Math.max(CANVAS_MIN, Math.min(CANVA
 
 const isParamValue = (k: ParamKey, v: unknown): boolean => {
   if (k === 'mediaFit') return v === 'contain' || v === 'cover';
-  if (k === 'lineColor') return typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v);
+  if (k === 'lineColor' || k === 'lacquerColor' || k === 'lacquerShine') return typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v);
   return typeof v === typeof DEFAULTS[k] && (typeof v !== 'number' || Number.isFinite(v));
 };
 
@@ -122,7 +147,7 @@ export function parseParams(text: string): Partial<Params> | null {
 }
 
 /** Presets only describe crack shape: these survive a preset switch. */
-const KEEP_ON_PRESET = new Set<ParamKey>([...PLAYBACK_KEYS, ...DRIFT_KEYS, ...CANVAS_KEYS, ...SCENE_3D_KEYS, 'canvasPadding', 'mediaFit', 'mediaScale', 'showLines', 'lineColor']);
+const KEEP_ON_PRESET = new Set<ParamKey>([...PLAYBACK_KEYS, ...KINTSUGI_KEYS, ...DRIFT_KEYS, ...CANVAS_KEYS, ...SCENE_3D_KEYS, 'canvasPadding', 'mediaFit', 'mediaScale', 'showLines', 'lineColor']);
 
 /**
  * A built-in preset as a patch: every shape param it doesn't name goes back to
