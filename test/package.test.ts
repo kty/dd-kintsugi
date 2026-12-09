@@ -71,3 +71,18 @@ describe('shardPose3D', () => {
     expect(shardPose3D(P, f, f.release - 1, P.seed, D)).toEqual({ x: f.cx, y: -f.cy, z: 0, qx: 0, qy: 0, qz: 0, qw: 1 });
   });
 });
+
+describe('line widths', () => {
+  it('gives every grown segment and junction a width the renderer can stroke', async () => {
+    const { junctionRadius, widthAt, LOOK_KEYS } = await import('../src/package');
+    const P = { ...DEFAULTS, lineWidth: 4, taper: 0.5, widthNoise: 0.3, minWidth: 0.4, junctionBlob: 1 };
+    const { sim } = run(P);
+    for (const s of sim.segs) {
+      const w = widthAt(P, s.c, (s.sA + s.sB) / 2);
+      expect(w).toBeGreaterThanOrEqual(P.minWidth);
+      expect(w).toBeLessThan(P.lineWidth * 2);
+    }
+    expect(sim.junctions.some((j) => junctionRadius(P, j) > 0)).toBe(true);
+    expect(LOOK_KEYS.has('lineColor')).toBe(true);
+  });
+});
