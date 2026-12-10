@@ -19,6 +19,11 @@ import { DEG } from '@/core/random';
 import type { Rect } from '@/media';
 import { simplePolygons, type Face, type Shards } from '@/sim/shards';
 import { shardPose3D, type Porcelain3DParams } from '@/sim/drift';
+import type { Params } from '@/core/params';
+import { LACQUER_VERT, LACQUER_FRAG } from './lacquerShader';
+
+export type LacquerLook = Pick<Params,
+  'coats' | 'lacquerEdge' | 'lacquerGrain' | 'lacquerColor' | 'lacquerShine' | 'lacquerGloss' | 'lacquerRelief' | 'lacquerLight'>;
 
 const FOV = 30;
 
@@ -52,6 +57,9 @@ export class Porcelain3D {
   private mats: { body: THREE.Material[]; lines: THREE.Material[] } | null = null;
   /** seed of the current build: picks each shard's tumble (tumbleOf) */
   private seed = 0;
+  /** kintsugi mode's gold: a sheet over the whole canvas, drawn where the lacquer map says so */
+  private lacquer: { mesh: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>; tex: THREE.CanvasTexture } | null = null;
+  private lineOpacity = 1;
 
   constructor(private lineCanvas: HTMLCanvasElement) {
     this.renderer.setClearColor(0x000000, 1);
@@ -85,6 +93,82 @@ export class Porcelain3D {
     cam.position.set(W / 2, -H / 2, this.camDist);
     cam.lookAt(W / 2, -H / 2, 0);
     cam.updateProjectionMatrix();
+    this.fitLacquer();
+  }
+
+  private fitLacquer() {
+    if (!this.lacquer) return;
+    const { mesh } = this.lacquer;
+    mesh.scale.set(this.W, this.H, 1);
+    // just above the pieces at rest; a piece still flying in passes in front of it
+    mesh.position.set(this.W / 2, -this.H / 2, 0.5);
+  }
+
+  /**
+   * Shows kintsugi mode's lacquer, read from `map` (LacquerPainter.canvas), or
+   * hides it (null).
+   */
+  setLacquer(map: HTMLCanvasElement | null): void {
+    if (!map) {
+      if (this.lacquer) this.lacquer.mesh.visible = false;
+      return;
+    }
+    if (this.lacquer?.tex.image !== map) {
+      if (this.lacquer) { this.scene.remove(this.lacquer.mesh); this.lacquer.mesh.geometry.dispose(); this.lacquer.mesh.material.dispose(); this.lacquer.tex.dispose(); }
+      const tex = new THREE.CanvasTexture(map);
+      tex.colorSpace = THREE.NoColorSpace;
+      tex.generateMipmaps = false;
+      tex.minFilter = THREE.LinearFilter;
+      const mat = new THREE.ShaderMaterial({
+        vertexShader: LACQUER_VERT,
+        fragmentShader: LACQUER_FRAG,
+        transparent: true,
+        depthWrite: false,
+        uniforms: {
+          uMap: { value: tex },
+          uTexel: { value: new THREE.Vector2() },
+          uGrain: { value: 0 },
+          uLevel: { value: 0.1 },
+          uRelief: { value: 1 },
+          uGloss: { value: 0.7 },
+          uColor: { value: new THREE.Color() },
+          uShine: { value: new THREE.Color() },
+          uLight: { value: new THREE.Vector3(0, 0, 1) },
+        },
+      });
+      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), mat);
+      mesh.renderOrder = 1;
+      this.scene.add(mesh);
+      this.lacquer = { mesh, tex };
+      this.fitLacquer();
+    }
+    this.lacquer.mesh.visible = true;
+  }
+
+  /** The lacquer's look; `mapDirty` = the map was repainted since the last call. */
+  updateLacquer(L: LacquerLook, mapDirty: boolean): void {
+    if (!this.lacquer) return;
+    const { tex, mesh } = this.lacquer;
+    if (mapDirty) tex.needsUpdate = true;
+    const u = mesh.material.uniforms;
+    const img = tex.image as HTMLCanvasElement;
+    (u.uTexel!.value as THREE.Vector2).set(1 / Math.max(1, img.width), 1 / Math.max(1, img.height));
+    // the edge level counts in coats: a single coat already shows as a thin line
+    u.uLevel!.value = Math.max(0.004, L.lacquerEdge / Math.max(1, Math.round(L.coats)));
+    u.uRelief!.value = L.lacquerRelief;
+    u.uGrain!.value = L.lacquerGrain;
+    u.uGloss!.value = L.lacquerGloss;
+    (u.uColor!.value as THREE.Color).set(L.lacquerColor);
+    (u.uShine!.value as THREE.Color).set(L.lacquerShine);
+    const a = L.lacquerLight * DEG;
+    (u.uLight!.value as THREE.Vector3).set(Math.cos(a), Math.sin(a), 1.1).normalize();
+  }
+
+  /** How strongly the crack lines show on the pieces (kintsugi mode tones them down). */
+  setLineOpacity(o: number): void {
+    this.lineOpacity = Math.min(1, Math.max(0, o));
+    const m = this.mats?.lines[0] as THREE.MeshBasicMaterial | undefined;
+    if (m) { m.opacity = this.lineOpacity; m.visible = this.lineOpacity > 0; }
   }
 
   setVisible(v: boolean): void {
@@ -124,6 +208,7 @@ export class Porcelain3D {
       lines: [
         new THREE.MeshBasicMaterial({
           map: lineTex, transparent: true, depthWrite: false,
+          opacity: this.lineOpacity, visible: this.lineOpacity > 0,
           polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4,
         }),
         hidden,

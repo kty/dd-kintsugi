@@ -5,14 +5,14 @@
 // in both. Relative imports only: this file is consumed as source by other apps.
 
 import { createPane, type KeysConfig, type PaneKit, type PlusContainer } from '@kty/tweakpane-plus';
-import { CANVAS_KEYS, DEFAULTS, DRIFT_KEYS, LOOK_KEYS, parseParams, PLAYBACK_KEYS, presetPatch, SCENE_3D_KEYS, type ParamKey, type Params } from '../core/params';
+import { CANVAS_KEYS, DEFAULTS, DRIFT_KEYS, KINTSUGI_KEYS, LOOK_KEYS, pasteNote, PLAYBACK_KEYS, readParams, presetPatch, SCENE_3D_KEYS, type ParamKey, type Params } from '../core/params';
 import { PRESETS, surpriseValues } from '../core/presets';
 import { attachTips } from './tips';
 
 type Folder = PlusContainer<Params>;
 
 /** Params that only matter to this app's display, not to the sim or its motion. */
-const VIEW_KEYS = new Set<ParamKey>([...LOOK_KEYS, ...PLAYBACK_KEYS, ...CANVAS_KEYS, ...SCENE_3D_KEYS, 'canvasPadding']);
+const VIEW_KEYS = new Set<ParamKey>([...LOOK_KEYS, ...KINTSUGI_KEYS, ...PLAYBACK_KEYS, ...CANVAS_KEYS, ...SCENE_3D_KEYS, 'canvasPadding']);
 
 /** Built-in presets as tweakpane-plus recipes. */
 export const presetRecipes = () => Object.fromEntries(Object.entries(PRESETS).map(([name, p]) => [name, presetPatch(p)]));
@@ -147,10 +147,10 @@ export function createSimPanel(container: HTMLElement, P: Params, h: SimPanelHan
   const { pane } = ui;
 
   const paste = (text: string) => {
-    const params = parseParams(text.trim());
-    if (params) ui.set(params, { label: 'Paste params' });
-    ui.notify(params ? 'Params pasted' : 'Clipboard is not valid params', 'info');
-    return !!params;
+    const read = readParams(text);
+    if (read) ui.set(read.params, { label: 'Paste params' });
+    ui.notify(pasteNote(read), 'info');
+    return !!read;
   };
 
   const fPresets = pane.addFolder({ title: 'Presets', expanded: false });

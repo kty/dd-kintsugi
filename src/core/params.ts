@@ -70,6 +70,33 @@ export const DEFAULTS = {
   // crack design mode: the finished pattern, shards held in place, no animation
   designMode: false,
 
+  // kintsugi mode: the break plays in reverse and gold lacquer seals each seam
+  // as its two pieces meet, coat after coat (render/lacquer.ts, kintsugi/repair.ts)
+  kintsugiMode: false,
+  // timing: the whole video's length, and how it splits. The gold's speed is
+  // worked out so the last coat is done when the gold part ends.
+  take: 'preview' as 'preview' | 'final', // which length plays and records
+  finalLength: '1:00', // m:ss, the finished video
+  previewLength: '0:10', // m:ss, the same video squeezed short to judge it
+  reassemble: 0.4, // share of the length for the pieces coming back together
+  holdEnd: 0.1, // share of the length the finished piece just sits at the end
+  coats: 5, // layers of lacquer laid on each seam
+  dryPause: 0.3, // pause between coats, × one coat's run (0 = wet on wet)
+  lacquerWidth: 4.5, // width of one coat's stroke (px)
+  lacquerLumps: 0.25, // uneven width along the seam
+  lacquerFlow: 6, // how far the lacquer runs and smooths over the detail (px)
+  lacquerEdge: 0.3, // where the edge of the lacquer sits: lower = spreads wider
+  lacquerTaper: 1, // how much the lacquer follows the crack's own width: thick trunks, fine branches
+  lacquerPools: 2, // how far the lacquer webs across the corners where seams meet
+  lacquerGrain: 0.35, // fine raggedness of the lacquer's edge
+  lostPieces: 250, // pieces smaller than this (px²) are lost: their hole is filled with lacquer
+  lacquerColor: '#c99a2e',
+  lacquerShine: '#fff1c2', // highlight colour
+  lacquerGloss: 0.45, // highlight strength
+  lacquerRelief: 0.4, // how raised and rounded the lacquer looks
+  lacquerLight: 135, // where the light comes from (deg, 0 = right, 90 = top)
+  crackFade: 0.15, // crack lines in kintsugi mode (0 = hidden, 1 = as set in Look)
+
   // playback
   playbackSpeed: 0.25, // sim frames per 1/60 s (log slider in the GUI)
   autoLoop: false,
@@ -83,7 +110,13 @@ export type ParamKey = keyof Params;
 export const LOOK_KEYS = new Set<ParamKey>([
   'lineWidth', 'widthFalloff', 'taper', 'widthNoise', 'minWidth', 'junctionBlob', 'showLines', 'lineColor',
 ]);
-export const PLAYBACK_KEYS = new Set<ParamKey>(['playbackSpeed', 'autoLoop', 'holdSeconds', 'replayOnEdit', 'designMode']);
+export const PLAYBACK_KEYS = new Set<ParamKey>(['playbackSpeed', 'autoLoop', 'holdSeconds', 'replayOnEdit', 'designMode', 'kintsugiMode', 'take']);
+
+/** Kintsugi mode's timing and the lacquer's look: replay the repair, no re-simulating. */
+export const KINTSUGI_KEYS = new Set<ParamKey>([
+  'finalLength', 'previewLength', 'reassemble', 'holdEnd', 'coats', 'dryPause', 'lacquerWidth', 'lacquerLumps', 'lacquerFlow', 'lacquerEdge',
+  'lacquerTaper', 'lacquerPools', 'lacquerGrain', 'lostPieces', 'lacquerColor', 'lacquerShine', 'lacquerGloss', 'lacquerRelief', 'lacquerLight', 'crackFade',
+]);
 
 /** Drift values that hold every shard at rest: what crack design mode renders with. */
 export const FROZEN_DRIFT = { driftSpeed: 0, gravity: 0, spin: 0, tumble: 0, depthDrift: 0 } satisfies Partial<Params>;
@@ -99,30 +132,133 @@ export const CANVAS_MIN = 64;
 export const CANVAS_MAX = 8192;
 export const clampCanvasDim = (v: number) => Math.max(CANVAS_MIN, Math.min(CANVAS_MAX, Math.round(+v || 0)));
 
-const isParamValue = (k: ParamKey, v: unknown): boolean => {
-  if (k === 'mediaFit') return v === 'contain' || v === 'cover';
-  if (k === 'lineColor') return typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v);
-  return typeof v === typeof DEFAULTS[k] && (typeof v !== 'number' || Number.isFinite(v));
-};
-
-/** Params that no longer exist: ignored in older "Copy params" text. */
-const REMOVED_KEYS = new Set(['driftTime']);
+const COLOR_KEYS = new Set<ParamKey>(['lineColor', 'lacquerColor', 'lacquerShine']);
+const CLOCK_KEYS = new Set<ParamKey>(['finalLength', 'previewLength']);
 
 /**
- * Reads "Copy params" text (all params, or a subset). Returns null unless it is a
- * JSON object in which every key is a known param with a value of the right kind.
+ * A length as people type it, in seconds: "14:00", "1:02:03", "90", "90s",
+ * "2 min", "1.5m". Null if it isn't one.
  */
-export function parseParams(text: string): Partial<Params> | null {
-  let json: unknown;
-  try { json = JSON.parse(text); } catch { return null; }
-  if (!json || typeof json !== 'object' || Array.isArray(json)) return null;
-  const entries = Object.entries(json).filter(([k]) => !REMOVED_KEYS.has(k));
-  const valid = entries.length > 0 && entries.every(([k, v]) => Object.hasOwn(DEFAULTS, k) && isParamValue(k as ParamKey, v));
-  return valid ? (Object.fromEntries(entries) as Partial<Params>) : null;
+export function clockSeconds(v: string | number): number | null {
+  if (typeof v === 'number') return Number.isFinite(v) && v > 0 ? v : null;
+  const t = v.trim().toLowerCase();
+  let s: number;
+  if (/^\d+(\.\d+)?(:\d{1,2}(\.\d+)?){1,2}$/.test(t)) s = t.split(':').reduce((acc, part) => acc * 60 + Number(part), 0);
+  else {
+    const m = /^(\d+(?:\.\d+)?)\s*(h|hours?|m|mins?|minutes?|s|secs?|seconds?)?$/.exec(t);
+    if (!m) return null;
+    const unit = m[2]?.[0];
+    s = Number(m[1]) * (unit === 'h' ? 3600 : unit === 'm' ? 60 : 1);
+  }
+  return s > 0 && Number.isFinite(s) ? s : null;
+}
+
+/** Seconds as m:ss (h:mm:ss past an hour), tenths kept when there are any. */
+export function formatClock(seconds: number): string {
+  const tenths = Math.round(seconds * 10);
+  const whole = Math.floor(tenths / 10), frac = tenths % 10;
+  const h = Math.floor(whole / 3600), m = Math.floor((whole % 3600) / 60), sec = whole % 60;
+  const ss = String(sec).padStart(2, '0') + (frac ? `.${frac}` : '');
+  return h ? `${h}:${String(m).padStart(2, '0')}:${ss}` : `${m}:${ss}`;
+}
+
+/** A pasted value as the param's own kind, or undefined if it can't be one. */
+function asParamValue(k: ParamKey, v: unknown): unknown {
+  if (k === 'mediaFit') return v === 'contain' || v === 'cover' ? v : undefined;
+  if (k === 'take') return v === 'preview' || v === 'final' ? v : undefined;
+  if (CLOCK_KEYS.has(k)) {
+    const s = typeof v === 'number' || typeof v === 'string' ? clockSeconds(v) : null;
+    return s === null ? undefined : formatClock(s);
+  }
+  if (COLOR_KEYS.has(k)) {
+    const m = typeof v === 'string' && /^\s*#?([0-9a-f]{6}|[0-9a-f]{3})\s*$/i.exec(v);
+    if (!m) return undefined;
+    const hex = m[1]!.length === 3 ? [...m[1]!].map((c) => c + c).join('') : m[1]!;
+    return `#${hex.toLowerCase()}`;
+  }
+  switch (typeof DEFAULTS[k]) {
+    case 'number': {
+      const n = typeof v === 'number' ? v : typeof v === 'string' && v.trim() !== '' ? Number(v) : NaN;
+      return Number.isFinite(n) ? n : undefined;
+    }
+    case 'boolean':
+      if (typeof v === 'boolean') return v;
+      if (v === 'true' || v === 1) return true;
+      if (v === 'false' || v === 0) return false;
+      return undefined;
+    default:
+      return typeof v === typeof DEFAULTS[k] ? v : undefined;
+  }
+}
+
+/** Params that no longer exist: ignored in older "Copy params" text. */
+const REMOVED_KEYS = new Set(['driftTime', 'coatSeconds', 'flySeconds', 'flowSpeed', 'coatPause']);
+
+/** JSON as people paste it: maybe in a code block, with comments, trailing commas or bare keys. */
+function looseJson(text: string): unknown {
+  const from = text.indexOf('{'), to = text.lastIndexOf('}');
+  if (from < 0 || to < from) return undefined;
+  const body = text.slice(from, to + 1);
+  try { return JSON.parse(body); } catch {}
+  const tidy = body
+    .replace(/\/\*[\s\S]*?\*\//g, '') // /* comments */
+    .replace(/(^|[^:"'])\/\/.*$/gm, '$1') // // comments (not inside a URL)
+    .replace(/[“”]/g, '"') // curly quotes
+    .replace(/'([^'\n]*)'/g, (_, t: string) => JSON.stringify(t)) // 'single quotes'
+    .replace(/([{,]\s*)([A-Za-z_$][\w$]*)\s*:/g, '$1"$2":') // bare keys
+    .replace(/,\s*([}\]])/g, '$1'); // trailing commas
+  try { return JSON.parse(tidy); } catch { return undefined; }
+}
+
+const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
+const knownCount = (o: Record<string, unknown>) => Object.keys(o).filter((k) => Object.hasOwn(DEFAULTS, k)).length;
+
+/** The object in the paste that holds the params: the top level, or one nested in it (a saved preset, say). */
+function paramsObject(json: unknown, depth = 0): Record<string, unknown> | null {
+  if (!isRecord(json)) return null;
+  let best: Record<string, unknown> | null = knownCount(json) > 0 ? json : null;
+  if (depth < 3) {
+    for (const v of Object.values(json)) {
+      const inner = paramsObject(v, depth + 1);
+      if (inner && knownCount(inner) > (best ? knownCount(best) : 0)) best = inner;
+    }
+  }
+  return best;
+}
+
+/**
+ * Reads "Copy params" text forgivingly: all params or a few, from this
+ * version or another, even slightly broken JSON. Keeps every known param with
+ * a usable value (numbers as text are read as numbers) and lists the rest in
+ * `ignored`. Null only when nothing in it is a param.
+ */
+export function readParams(text: string): { params: Partial<Params>; ignored: string[] } | null {
+  const obj = paramsObject(looseJson(text));
+  if (!obj) return null;
+  const params: Record<string, unknown> = {}, ignored: string[] = [];
+  for (const [k, v] of Object.entries(obj)) {
+    if (REMOVED_KEYS.has(k)) continue;
+    const value = Object.hasOwn(DEFAULTS, k) ? asParamValue(k as ParamKey, v) : undefined;
+    if (value === undefined) ignored.push(k);
+    else params[k] = value;
+  }
+  return Object.keys(params).length ? { params: params as Partial<Params>, ignored } : null;
+}
+
+/** readParams without the list of what it left out. */
+export const parseParams = (text: string): Partial<Params> | null => readParams(text)?.params ?? null;
+
+/** The note after a paste: what was taken, and what wasn't. */
+export function pasteNote(read: ReturnType<typeof readParams>): string {
+  if (!read) return 'No params found in the clipboard';
+  const n = read.ignored.length;
+  if (!n) return 'Params pasted';
+  const names = read.ignored.slice(0, 3).join(', ') + (n > 3 ? ` and ${n - 3} more` : '');
+  return `Params pasted; skipped ${names}`;
 }
 
 /** Presets only describe crack shape: these survive a preset switch. */
-const KEEP_ON_PRESET = new Set<ParamKey>([...PLAYBACK_KEYS, ...DRIFT_KEYS, ...CANVAS_KEYS, ...SCENE_3D_KEYS, 'canvasPadding', 'mediaFit', 'mediaScale', 'showLines', 'lineColor']);
+const KEEP_ON_PRESET = new Set<ParamKey>([...PLAYBACK_KEYS, ...KINTSUGI_KEYS, ...DRIFT_KEYS, ...CANVAS_KEYS, ...SCENE_3D_KEYS, 'canvasPadding', 'mediaFit', 'mediaScale', 'showLines', 'lineColor']);
 
 /**
  * A built-in preset as a patch: every shape param it doesn't name goes back to
@@ -142,8 +278,8 @@ export const presetPatch = (preset: Partial<Params>): Partial<Params> => ({
 const LEGACY_STORAGE_KEY = 'kintsugi-params-v1';
 export const PANE_ID = 'kintsugi';
 
-export function initialParams(): Params {
-  const P = structuredClone(DEFAULTS);
+export function initialParams(base: Params = DEFAULTS): Params {
+  const P = structuredClone(base);
   try {
     if (localStorage.getItem(`tweakpane-plus:${PANE_ID}:session`)) {
       localStorage.removeItem(LEGACY_STORAGE_KEY);

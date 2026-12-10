@@ -12,9 +12,11 @@
 //  - The webm fallback (no WebCodecs) runs the same plan in real time.
 //
 // Export: WebCodecs H.264 → .mp4 (offline: as fast or slow as rendering is),
-// otherwise MediaRecorder .webm in real time.
+// otherwise MediaRecorder .webm in real time. A long mp4 is written straight
+// to a file the user picked (File System Access, Chrome/Edge) as it renders,
+// instead of being assembled in memory.
 // ---------------------------------------------------------------------------
-import { ArrayBufferTarget, Muxer } from 'mp4-muxer';
+import { ArrayBufferTarget, FileSystemWritableFileStreamTarget, Muxer } from 'mp4-muxer';
 
 export const even = (n: number) => Math.max(2, Math.floor(n / 2) * 2);
 
@@ -59,6 +61,32 @@ export interface RecordJob {
   onProgress?: (fraction: number) => void;
   /** user asked to stop; checked between frames */
   isCancelled?: () => boolean;
+  /** write the mp4 here as it renders, rather than building it in memory */
+  file?: FileSystemWritableFileStream;
+}
+
+/** The mp4's bitrate for a size, frame rate and quality (bits per second). */
+export const bitrateFor = (w: number, h: number, fps: number, quality: Quality) =>
+  Math.min(120_000_000, Math.round(w * h * fps * QUALITY[quality]));
+
+/** Whether this browser can write a recording straight to a file on disk. */
+export const canStreamToDisk = typeof window !== 'undefined' && 'showSaveFilePicker' in window && hasWebCodecs;
+
+type SaveFilePicker = (o: { suggestedName: string; types: { description: string; accept: Record<string, string[]> }[] }) => Promise<FileSystemFileHandle>;
+
+/**
+ * Asks where to save a long mp4 and opens it for writing. Must be called
+ * straight from the click or key press. Null if the user backs out.
+ */
+export async function pickVideoFile(name: string): Promise<FileSystemWritableFileStream | null> {
+  try {
+    const pick = (window as unknown as { showSaveFilePicker: SaveFilePicker }).showSaveFilePicker;
+    const handle = await pick({ suggestedName: name, types: [{ description: 'MP4 video', accept: { 'video/mp4': ['.mp4'] } }] });
+    return await handle.createWritable();
+  } catch (e) {
+    if ((e as Error).name === 'AbortError') return null;
+    throw e;
+  }
 }
 
 export class Cancelled extends Error {
@@ -81,9 +109,9 @@ async function drive(job: RecordJob, each: EachFrame, pace?: (i: number) => Prom
   }
 }
 
-async function recordMp4(job: RecordJob): Promise<Blob> {
+async function recordMp4(job: RecordJob): Promise<Blob | null> {
   const { width: w, height: h, fps } = job;
-  const bitrate = Math.min(120_000_000, Math.round(w * h * fps * QUALITY[job.quality]));
+  const bitrate = bitrateFor(w, h, fps, job.quality);
   let config: VideoEncoderConfig | null = null;
   for (const codec of H264_CANDIDATES) {
     const c: VideoEncoderConfig = {
@@ -95,11 +123,10 @@ async function recordMp4(job: RecordJob): Promise<Blob> {
   }
   if (!config) throw new Error(`no H.264 encoder for ${w}×${h} — try a smaller scale`);
 
-  const muxer = new Muxer({
-    target: new ArrayBufferTarget(),
-    video: { codec: 'avc', width: w, height: h, frameRate: fps },
-    fastStart: 'in-memory',
-  });
+  // on disk the index goes at the end (no second pass over gigabytes)
+  const muxer = job.file
+    ? new Muxer({ target: new FileSystemWritableFileStreamTarget(job.file), video: { codec: 'avc', width: w, height: h, frameRate: fps }, fastStart: false })
+    : new Muxer({ target: new ArrayBufferTarget(), video: { codec: 'avc', width: w, height: h, frameRate: fps }, fastStart: 'in-memory' });
   let failure: Error | null = null;
   const encoder = new VideoEncoder({
     output: (chunk, meta) => muxer.addVideoChunk(chunk, meta),
@@ -121,7 +148,12 @@ async function recordMp4(job: RecordJob): Promise<Blob> {
     await encoder.flush();
     if (failure) throw failure;
     muxer.finalize();
-    return new Blob([muxer.target.buffer], { type: 'video/mp4' });
+    if (job.file) { await job.file.close(); return null; }
+    return new Blob([(muxer.target as ArrayBufferTarget).buffer], { type: 'video/mp4' });
+  } catch (e) {
+    // a half-written file is no use: throw it away
+    if (job.file) await job.file.abort().catch(() => {});
+    throw e;
   } finally {
     if (encoder.state !== 'closed') encoder.close();
   }
@@ -158,8 +190,11 @@ async function recordWebm(job: RecordJob): Promise<Blob> {
   return new Blob(chunks, { type: 'video/webm' });
 }
 
-/** Records the job; resolves with the file and its extension. `end` always runs. */
-export async function record(job: RecordJob): Promise<{ blob: Blob; ext: 'mp4' | 'webm' }> {
+/**
+ * Records the job; resolves with the file and its extension (no blob when it
+ * was written to `job.file`). `end` always runs.
+ */
+export async function record(job: RecordJob): Promise<{ blob: Blob | null; ext: 'mp4' | 'webm' }> {
   try {
     if (hasWebCodecs) return { blob: await recordMp4(job), ext: 'mp4' };
     return { blob: await recordWebm(job), ext: 'webm' };

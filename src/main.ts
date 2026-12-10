@@ -1,17 +1,19 @@
 import './style.css';
 import { isTyping } from '@kty/tweakpane-plus';
-import { clampCanvasDim, DEFAULTS, FROZEN_DRIFT, initialParams, parseParams, type ParamKey, type Params } from '@/core/params';
-import { PRESETS, surpriseValues } from '@/core/presets';
+import { clampCanvasDim, DEFAULTS, formatClock, FROZEN_DRIFT, initialParams, pasteNote, readParams, type ParamKey, type Params } from '@/core/params';
+import { APP_DEFAULTS, PRESETS, surpriseValues } from '@/core/presets';
 import { mulberry32 } from '@/core/random';
 import { Porcelain } from '@/media';
 import { LineRenderer } from '@/render/lines';
 import { renderPorcelain, settleTime, shardExits, type ExitView } from '@/render/porcelain';
 import { Porcelain3D } from '@/render/porcelain3d';
+import { LacquerPainter } from '@/render/lacquer';
+import { repairTimeline, seamGeometry, simTimeAt, type RepairTimeline } from '@/sim/repair';
 import { resetWidths } from '@/render/width';
 import { buildShards } from '@/sim/shards';
 import { simulate } from '@/sim/simulate';
 import type { Sim } from '@/sim/types';
-import { Cancelled, downloadBlob, even, frameCount, hasWebCodecs, record, timestampSlug } from '@/lib/recorder';
+import { bitrateFor, Cancelled, canStreamToDisk, downloadBlob, even, frameCount, hasWebCodecs, pickVideoFile, record, timestampSlug } from '@/lib/recorder';
 import { copyText } from '@/ui/simPanel';
 import { createControls, RECORD_TITLE, type ControlsState } from '@/ui/controls';
 
@@ -23,7 +25,7 @@ const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getEleme
 
 // The live params object. tweakpane-plus restores the saved session into it,
 // saves it, and writes every change (sliders, undo, presets, ui.set) into it.
-const P = initialParams();
+const P = initialParams(APP_DEFAULTS);
 
 const stage = $('stage');
 const canvas = $<HTMLCanvasElement>('c');
@@ -38,17 +40,22 @@ const porcelain = new Porcelain(() => {
 
 // 3D porcelain: the 2D canvas becomes a transparent line layer, used as a texture
 const p3d = new Porcelain3D(canvas);
-const use3D = () => porcelain.loaded && P.render3d;
+// kintsugi mode's gold is a 3D surface: it always shows in the 3D view
+const use3D = () => porcelain.loaded && (P.render3d || P.kintsugiMode);
+const lacquer = new LacquerPainter();
 let linesT = -1; // sim time the line layer was last drawn up to
 
 let sim: Sim | null = null;
 let playT = 0;
 let holdUntil = 0;
+/** kintsugi mode: seconds into the repair (the break in reverse, then the coats) */
+let repairT = 0;
 
 const state: ControlsState = {
   stats: { statCracks: 0, statSegments: 0, statFrames: 0, statShards: 0, progress: 0 },
   media: { file: '—' },
   record: { fps: 30, scale: 1, quality: 'High', info: '' },
+  timing: { info: '' },
 };
 
 // Crack design mode: the finished pattern, pieces held together. A recording
@@ -66,6 +73,15 @@ const exits = (s: Sim) => (s.shards ? shardExits(RP(), s.shards, exitView(s)) : 
 
 // sim time at which everything stops moving: the last crack, or the last shard drifting off screen
 const endTime = () => (!sim ? 0 : sim.shards && porcelain.loaded && !designing() ? settleTime(P, sim.shards, exitView(sim)) : sim.duration);
+
+// Kintsugi mode: the break plays backwards from the moment every piece has
+// flown off, and lacquer is laid on each seam once both its pieces are home.
+const repairing = () => P.kintsugiMode && porcelain.loaded && !!sim?.shards;
+function timeline(): RepairTimeline | null {
+  if (!sim?.shards || !porcelain.loaded) return null;
+  const forwardEnd = settleTime(P, sim.shards, exitView(sim));
+  return repairTimeline(P, sim.shards, seamGeometry(sim, sim.shards), forwardEnd);
+}
 
 // ---------------------------------------------------------------------------
 // Rendering
@@ -91,6 +107,7 @@ function resize(): boolean {
   const bw = Math.round(view.W * k), bh = Math.round(view.H * k);
   if (canvas.width === bw && canvas.height === bh && k === view.dpr) return false;
   view.dpr = k;
+  lacquer.resize(view.W, view.H);
   canvas.width = bw;
   canvas.height = bh;
   ctx.setTransform(k, 0, 0, k, 0, 0);
@@ -102,6 +119,7 @@ function clear() {
   else { ctx.fillStyle = '#000'; ctx.fillRect(0, 0, view.W, view.H); }
   lines.reset(sim);
   linesT = -1;
+  lacquer.invalidate();
 }
 
 function build3D() {
@@ -129,6 +147,12 @@ function regenerate({ replay }: { replay: boolean }) {
   });
   clear();
   build3D();
+  if (repairing()) {
+    repairT = replay && !designing() ? 0 : timeline()!.end;
+    holdUntil = 0;
+    state.stats.progress = repairT > 0 ? 100 : 0;
+    return;
+  }
   if (replay && !designing()) { playT = 0; holdUntil = 0; }
   else { playT = endTime(); if (!porcelain.loaded) lines.drawUpTo(sim, playT); }
 }
@@ -154,7 +178,26 @@ function drawPorcelainFrame(sim: Sim) {
   renderPorcelain({ ctx, P: RP(), sim, source: porcelain.el, rect, width: view.W, height: view.H, t: playT, exits: exits(sim) });
 }
 
+// kintsugi mode at repair second repairT: pieces flying home, lacquer on the seams
+function drawRepairFrame(sim: Sim, tl: RepairTimeline) {
+  playT = simTimeAt(tl, repairT);
+  // the whole crack pattern, toned down: the lacquer covers it as it goes on
+  const dirty = linesT !== sim.duration;
+  if (dirty) { lines.drawUpTo(sim, sim.duration); linesT = sim.duration; }
+  p3d.setLineOpacity(P.crackFade);
+  const mapDirty = lacquer.paint(P, seamGeometry(sim, sim.shards!), tl, repairT, porcelain.rect(P, view.W, view.H), sim.shards!.faces);
+  p3d.setLacquer(lacquer.canvas);
+  p3d.updateLacquer(P, mapDirty);
+  // lost pieces never come back: their holes fill with lacquer instead
+  const shown = exits(sim);
+  for (const id of tl.lost) shown[id] = -Infinity;
+  p3d.update(playT, RP(), shown);
+  p3d.render(dirty);
+}
+
 function draw3DFrame(sim: Sim) {
+  p3d.setLacquer(null);
+  p3d.setLineOpacity(1);
   // lines grow on the (transparent) 2D canvas, uploaded only while they change
   const dirty = linesT < sim.duration && playT !== linesT;
   if (dirty) { lines.drawUpTo(sim, playT); linesT = playT; }
@@ -169,7 +212,20 @@ function frame(now: number) {
   // sim time advances 60 sim-frames per real second at ×1, independent of display refresh rate
   const dt = lastNow ? Math.min(0.1, (now - lastNow) / 1000) : 0;
   lastNow = now;
-  if (sim) {
+  const tl = repairing() ? timeline() : null;
+  if (sim && tl) {
+    if (designing()) repairT = tl.end;
+    // the hold is part of the set length: once it has played, the video is over
+    if (repairT < tl.total) {
+      repairT = Math.min(tl.total, repairT + dt);
+      state.stats.progress = (repairT / tl.total) * 100;
+      if (repairT >= tl.total) holdUntil = now;
+    } else if (P.autoLoop && !designing() && now > holdUntil) {
+      setAndReplay({ seed: (P.seed + 1) % 100000 }, 'Auto loop');
+    }
+    p3d.setVisible(true);
+    drawRepairFrame(sim, tl);
+  } else if (sim) {
     const end = endTime();
     if (playT < end) {
       playT = Math.min(end, playT + dt * 60 * P.playbackSpeed);
@@ -194,7 +250,8 @@ function frame(now: number) {
 // size × scale: the crack growth and shard drift at the current playback
 // speed, then the hold. Display refresh and dropped frames don't matter.
 
-const MAX_FRAMES = 18000; // 10 min at 30 fps; the mp4 is assembled in memory
+const MAX_FRAMES = 18000; // 10 min at 30 fps: past this (or MAX_MEMORY_BYTES) the mp4 goes straight to disk
+const MAX_MEMORY_BYTES = 1.5e9; // an mp4 assembled in memory bigger than this risks the tab
 const SIM_FPS = 60; // sim frames per real second at playback ×1
 
 let recording = false;
@@ -205,20 +262,38 @@ const recOverlay = $('rec');
 function recordPlan() {
   const { fps, scale } = state.record;
   const speed = P.playbackSpeed > 0 ? P.playbackSpeed : 1;
-  const end = endTime();
-  const seconds = end / (SIM_FPS * speed) + Math.max(0, P.holdSeconds);
+  const tl = repairing() ? timeline() : null;
+  const end = tl ? tl.end : endTime();
+  // kintsugi mode: exactly the set length, its hold included
+  const seconds = tl ? tl.total : end / (SIM_FPS * speed) + Math.max(0, P.holdSeconds);
   return {
-    end, speed, seconds, fps,
+    end, speed, seconds, fps, tl,
     frames: frameCount(seconds, fps),
     width: even(clampCanvasDim(P.canvasWidth) * scale),
     height: even(clampCanvasDim(P.canvasHeight) * scale),
   };
 }
 
+/** The timing read-out: when each part of the kintsugi video starts and ends. */
+function timingInfo(tl: RepairTimeline | null): string {
+  if (!P.kintsugiMode) return 'kintsugi mode is off';
+  if (!tl) return 'waiting for the porcelain';
+  const c = (s: number) => formatClock(Math.round(s));
+  return [
+    `pieces ${c(0)}–${c(tl.reassembled)}`,
+    `gold to ${c(tl.end)}, ${tl.speed < 10 ? tl.speed.toFixed(1) : Math.round(tl.speed)} px/s`,
+    `hold ${c(tl.end)}–${c(tl.total)}`,
+  ].join('\n');
+}
+
 function updateRecordInfo() {
+  state.timing.info = timingInfo(repairing() ? timeline() : null);
   const { seconds, frames, width, height } = recordPlan();
   const ext = hasWebCodecs ? 'mp4' : 'webm, real time';
-  state.record.info = `${seconds.toFixed(1)}s · ${frames} f · ${width}×${height} · ${ext}`;
+  const bytes = (bitrateFor(width, height, state.record.fps, state.record.quality) * seconds) / 8;
+  const disk = frames > MAX_FRAMES || bytes > MAX_MEMORY_BYTES;
+  const size = bytes >= 1e9 ? `≈${(bytes / 1e9).toFixed(1)} GB` : `≈${Math.round(bytes / 1e6)} MB`;
+  state.record.info = `${formatClock(seconds)} · ${frames} f · ${width}×${height} · ${ext} ${size}${disk ? (canStreamToDisk ? ' · straight to disk' : ' · too long here, use Chrome') : ''}`;
 }
 
 function setRecordProgress(fraction: number | null) {
@@ -239,10 +314,17 @@ async function startRecording() {
   if (!sim) return;
   const plan = recordPlan();
   if (plan.frames === 0) { ui.notify('Nothing to record', 'info'); return; }
-  if (plan.frames > MAX_FRAMES) {
-    ui.notify(`Too long to record (${plan.frames} frames > ${MAX_FRAMES}): raise playback speed or lower fps`, 'info');
+  // long or big: written straight to a file as it renders, not built in memory
+  const bytes = (bitrateFor(plan.width, plan.height, plan.fps, state.record.quality) * plan.seconds) / 8;
+  const toDisk = plan.frames > MAX_FRAMES || bytes > MAX_MEMORY_BYTES;
+  if (toDisk && !canStreamToDisk) {
+    ui.notify('Too long to record in this browser: use Chrome or Edge, which can write it straight to disk', 'info');
     return;
   }
+  const name = `kintsugi-${P.seed}-${timestampSlug()}`;
+  // asked first, while the click still counts as the user's
+  const file = toDisk ? await pickVideoFile(`${name}.mp4`) : undefined;
+  if (file === null) return;
   if (!hasWebCodecs) ui.notify('No WebCodecs: recording WebM in real time', 'info');
 
   // the export canvas has the exact (even) output size; every frame is the
@@ -262,6 +344,7 @@ async function startRecording() {
     const { blob, ext } = await record({
       ...plan,
       quality: state.record.quality,
+      file,
       getCanvas: () => out,
       begin() {
         video?.pause();
@@ -271,16 +354,20 @@ async function startRecording() {
         build3D();
         p3d.setVisible(use3D());
         playT = 0;
+        repairT = 0;
       },
       prepare: video && videoDur
         ? async (_i, t) => { await seekVideo(video, t % videoDur); p3d.refreshMedia(); }
         : undefined,
       render(_i, t) {
         const s = sim!;
-        playT = Math.min(plan.end, t * SIM_FPS * plan.speed);
-        if (use3D()) draw3DFrame(s);
-        else if (porcelain.loaded) drawPorcelainFrame(s);
-        else lines.drawUpTo(s, playT);
+        if (plan.tl) { repairT = Math.min(plan.tl.total, t); drawRepairFrame(s, plan.tl); }
+        else {
+          playT = Math.min(plan.end, t * SIM_FPS * plan.speed);
+          if (use3D()) draw3DFrame(s);
+          else if (porcelain.loaded) drawPorcelainFrame(s);
+          else lines.drawUpTo(s, playT);
+        }
         const src = use3D() ? p3d.renderer.domElement : canvas;
         outCtx.drawImage(src, 0, 0, out.width, out.height);
       },
@@ -292,8 +379,10 @@ async function startRecording() {
       onProgress: setRecordProgress,
       isCancelled: () => cancelRecording,
     });
-    downloadBlob(blob, `kintsugi-${P.seed}-${timestampSlug()}.${ext}`);
-    ui.notify(`Saved .${ext} (${(blob.size / 1e6).toFixed(1)} MB)`, 'info');
+    if (blob) {
+      downloadBlob(blob, `${name}.${ext}`);
+      ui.notify(`Saved .${ext} (${(blob.size / 1e6).toFixed(1)} MB)`, 'info');
+    } else ui.notify('Saved to the file you picked', 'info');
   } catch (e) {
     if (e instanceof Cancelled) ui.notify('Recording cancelled', 'info');
     else { console.error(e); ui.notify(`Recording failed: ${(e as Error).message}`, 'info'); }
@@ -305,7 +394,7 @@ async function startRecording() {
     video?.play().catch(() => {});
     // back to the live view: replay, picking up anything edited (undo, keys) meanwhile
     if (editedWhileRecording) regenerate({ replay: true });
-    else { clear(); build3D(); playT = 0; holdUntil = 0; }
+    else { clear(); build3D(); playT = 0; repairT = 0; holdUntil = 0; }
   }
 }
 
@@ -371,6 +460,15 @@ const { ui, tipInfo, recordButton } = createControls($('pane'), P, state, {
       speedTimer = window.setTimeout(replay, 250);
     }
   },
+  kintsugiMode: unlessRecording(() => {
+    clearTimeout(editTimer);
+    // the 3D view may have just been switched on for the gold: rebuild it
+    regenerate({ replay: true });
+  }),
+  // the lacquer's timing or look changed: repaint it, the repair clock runs on
+  kintsugiLook: () => lacquer.invalidate(),
+  // preview ↔ final: a different video, from its start
+  take: unlessRecording(() => { if (repairing()) replay(); }),
   designMode: unlessRecording(() => {
     clearTimeout(editTimer);
     // on: jump to the finished pattern; off: play it out from the hit
@@ -409,6 +507,7 @@ window.addEventListener('keydown', (e) => {
   if (e.key === 'r') newSeed();
   if (e.key === 'v') startRecording();
   if (e.key === 'd') ui.set({ designMode: !P.designMode }, { label: 'Design mode' });
+  if (e.key === 'k') ui.set({ kintsugiMode: !P.kintsugiMode }, { label: 'Kintsugi mode' });
 });
 
 const dropHint = $('drop');
@@ -438,12 +537,22 @@ window.addEventListener('paste', (e) => {
   }
   if (isTyping(e.target)) return; // text fields paste as usual
   const text = e.clipboardData?.getData('text/plain').trim() ?? '';
-  if (!text.startsWith('{')) return;
+  if (!text.includes('{')) return;
   e.preventDefault();
-  const params = parseParams(text);
-  if (params) setAndReplay(params, 'Paste params');
-  ui.notify(params ? 'Params pasted' : 'Clipboard is not valid params', 'info');
+  const read = readParams(text);
+  if (read) setAndReplay(read.params, 'Paste params');
+  ui.notify(pasteNote(read), 'info');
 });
+
+// A phone has no "h" key: the panel button hides or brings back the panel by
+// touch. Its label follows the panel, however it was hidden.
+const pane = $('pane');
+const panelToggle = $<HTMLButtonElement>('panel-toggle');
+const syncToggle = () => { panelToggle.textContent = pane.classList.contains('hidden') ? 'Show panel' : 'Hide panel'; };
+panelToggle.addEventListener('pointerdown', (e) => e.stopPropagation()); // not a new impact point
+panelToggle.addEventListener('click', () => pane.classList.toggle('hidden'));
+new MutationObserver(syncToggle).observe(pane, { attributes: true, attributeFilter: ['class'] });
+syncToggle();
 
 // the stage changes size with the window and when the panel is hidden (h):
 // that only changes how the canvas is displayed, not the simulation
@@ -453,7 +562,9 @@ new ResizeObserver(refit).observe(stage);
 Object.assign(window, {
   kintsugi: {
     P, DEFAULTS, PRESETS, replay,
-    get state() { return { playT, duration: sim?.duration }; },
+    get state() { return { playT, repairT, duration: sim?.duration, repairEnd: timeline()?.end }; },
+    /** kintsugi mode: jump to a second of the repair */
+    seekRepair: (seconds: number) => { repairT = Math.max(0, seconds); lacquer.invalidate(); },
     preset: (name: string) => ui.presets.apply(name),
     loadMediaUrl: (url: string, type: string, name?: string) => loadMedia(porcelain.loadUrl(url, type, name)),
     clearMedia: resetMedia,
