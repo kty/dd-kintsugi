@@ -1,8 +1,8 @@
 // Incremental line renderer for the plain (no media) mode: only paints what
 // grew since the last frame, so the canvas is never cleared during playback.
 
-import type { Params } from '@/core/params';
-import type { Seg, Sim } from '@/sim/types';
+import type { Params } from '../core/params';
+import type { Seg, Sim } from '../sim/types';
 import { junctionRadius, widthAt, type WidthParams } from './width';
 
 export type LineParams = WidthParams & Pick<Params, 'showLines' | 'lineColor'>;

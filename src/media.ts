@@ -1,7 +1,7 @@
 // The "porcelain": an image or video the cracks are cut into.
 
-import type { Params } from '@/core/params';
-import type { Bounds } from '@/sim/types';
+import type { Params } from './core/params';
+import type { Bounds } from './sim/types';
 
 export interface Rect { x: number; y: number; w: number; h: number }
 

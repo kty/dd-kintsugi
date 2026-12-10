@@ -1,12 +1,12 @@
 // Porcelain mode: full redraw every frame (video + moving shards).
 
-import type { Params } from '@/core/params';
-import { DEG } from '@/core/random';
-import { driftPose, isReleased, rotateByQuat, shardPose3D, type DriftParams, type Porcelain3DParams } from '@/sim/drift';
-import type { CrackEdge, Face, Shards } from '@/sim/shards';
-import type { Point } from '@/sim/types';
-import type { Sim } from '@/sim/types';
-import type { Rect } from '@/media';
+import type { Params } from '../core/params';
+import { DEG } from '../core/random';
+import { driftPose, isReleased, rotateByQuat, shardPose3D, type DriftParams, type Porcelain3DParams } from '../sim/drift';
+import type { CrackEdge, Face, Shards } from '../sim/shards';
+import type { Point } from '../sim/types';
+import type { Sim } from '../sim/types';
+import type { Rect } from '../media';
 import { junctionRadius, widthAt, type WidthParams } from './width';
 
 export type PorcelainParams = WidthParams & DriftParams & Pick<Params, 'showLines' | 'lineColor' | 'shardEdges'>;
