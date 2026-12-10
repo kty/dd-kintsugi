@@ -168,6 +168,11 @@ export class LacquerPainter {
     // green channel (how high it stands) stays smooth, free of its jaggies.
     coatCtx.setTransform(1, 0, 0, 1, 0, 0);
     coatCtx.globalCompositeOperation = 'source-over';
+    // opaque black first: the blur fades the image out at the canvas edge, and
+    // the red 'multiply' below would show through wherever it isn't opaque,
+    // drawing a faint frame of lacquer round the whole canvas
+    coatCtx.fillStyle = '#000';
+    coatCtx.fillRect(0, 0, coat.width, coat.height);
     coatCtx.filter = 'blur(0.8px)';
     coatCtx.drawImage(sum, 0, 0);
     coatCtx.filter = 'none';

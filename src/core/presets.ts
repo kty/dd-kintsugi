@@ -24,7 +24,7 @@ const LUMPY_6: Partial<Params> = {
   showLines: true, lineColor: '#796947',
   driftSpeed: 0, driftSpread: 23, impactFalloff: 0, spin: 4, tumble: 1.3, depthDrift: 0.3, driftEase: 60, gravity: 0.017,
   anchorLargest: false, shardEdges: true, render3d: true, thickness: 20,
-  flySeconds: 16.3, coats: 1, coatPause: 0.6,
+  flySeconds: 4, coats: 1, flowSpeed: 80, coatPause: 0,
   lacquerWidth: 6.1, lacquerLumps: 0.52, lacquerFlow: 6, lacquerEdge: 0.25, lacquerTaper: 0.13, lacquerPools: 4.1,
   lacquerGrain: 0.35, lostPieces: 2220, lacquerColor: '#ab8b42', lacquerShine: '#d1ca88', lacquerGloss: 2,
   lacquerRelief: 0.26, lacquerLight: 117, crackFade: 0,
