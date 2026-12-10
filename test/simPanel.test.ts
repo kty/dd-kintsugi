@@ -15,6 +15,36 @@ describe('createSimPanel', () => {
     panel.dispose();
   });
 
+  it('with full, adds the modes, the Look and Kintsugi folders and a host row on top', () => {
+    const el = document.createElement('div');
+    const P = structuredClone(DEFAULTS);
+    const host = { mode: 'a' };
+    const panel = createSimPanel(el, P, { rebuild: vi.fn(), drift: vi.fn() }, {
+      full: { timing: { info: 'pieces 0:00–0:05' } },
+      top: (pane) => { pane.addBinding(host, 'mode', { label: 'host mode' }); },
+    });
+    const titles = [...el.querySelectorAll('.tp-fldv_t')].map((n) => n.textContent?.trim());
+    for (const t of ['Look', 'Kintsugi', 'Shard drift']) expect(titles).toContain(t);
+    for (const t of ['Canvas', 'Playback', 'Record video']) expect(titles).not.toContain(t);
+    const labels = [...el.querySelectorAll('.tp-lblv_l')].map((n) => n.textContent?.trim());
+    expect(labels[0]).toBe('host mode');
+    for (const l of ['design mode', 'kintsugi mode', 'line color', 'coats', 'gold', 'thickness']) expect(labels).toContain(l);
+    panel.dispose();
+  });
+
+  it('reports look and mode changes through the optional view handler', () => {
+    const el = document.createElement('div');
+    const P = structuredClone(DEFAULTS);
+    const rebuild = vi.fn(), drift = vi.fn(), view = vi.fn();
+    const panel = createSimPanel(el, P, { rebuild, drift, view }, { full: { timing: { info: '' } } });
+    rebuild.mockClear(); view.mockClear();
+    panel.ui.set({ lacquerColor: '#ff0000' });
+    panel.ui.set({ kintsugiMode: true });
+    expect(view).toHaveBeenCalledTimes(2);
+    expect(rebuild).not.toHaveBeenCalled();
+    panel.dispose();
+  });
+
   it('reports shape and drift changes through separate handlers', () => {
     const el = document.createElement('div');
     const P = structuredClone(DEFAULTS);

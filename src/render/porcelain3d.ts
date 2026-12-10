@@ -15,11 +15,11 @@
 //    instead of the closed-form drift (shardPose3D in sim/drift.ts).
 
 import * as THREE from 'three';
-import { DEG } from '@/core/random';
-import type { Rect } from '@/media';
-import { simplePolygons, type Face, type Shards } from '@/sim/shards';
-import { shardPose3D, type Porcelain3DParams } from '@/sim/drift';
-import type { Params } from '@/core/params';
+import { DEG } from '../core/random';
+import type { Rect } from '../media';
+import { simplePolygons, type Face, type Shards } from '../sim/shards';
+import { shardPose3D, type Porcelain3DParams } from '../sim/drift';
+import type { Params } from '../core/params';
 import { LACQUER_VERT, LACQUER_FRAG } from './lacquerShader';
 
 export type LacquerLook = Pick<Params,
@@ -43,7 +43,11 @@ export interface BuildOptions {
 }
 
 export class Porcelain3D {
-  readonly renderer = new THREE.WebGLRenderer({ antialias: true });
+  /**
+   * What draws the scene: its own, on a canvas placed after the line canvas,
+   * or the host's (see `KintsugiStage`), which renders into a target instead.
+   */
+  readonly renderer: THREE.WebGLRenderer;
   readonly scene = new THREE.Scene();
   readonly camera = new THREE.PerspectiveCamera(FOV, 1, 1, 10000);
   shards: Shard3D[] = [];
@@ -52,7 +56,7 @@ export class Porcelain3D {
   private H = 0;
   private camDist = 1;
   private mediaTex: THREE.Texture | null = null;
-  private mediaEl: HTMLImageElement | HTMLVideoElement | null = null;
+  private mediaEl: HTMLImageElement | HTMLVideoElement | THREE.Texture | null = null;
   private lineTex: THREE.CanvasTexture | null = null;
   private mats: { body: THREE.Material[]; lines: THREE.Material[] } | null = null;
   /** seed of the current build: picks each shard's tumble (tumbleOf) */
@@ -60,14 +64,20 @@ export class Porcelain3D {
   /** kintsugi mode's gold: a sheet over the whole canvas, drawn where the lacquer map says so */
   private lacquer: { mesh: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>; tex: THREE.CanvasTexture } | null = null;
   private lineOpacity = 1;
+  private bodiesShown = true;
+  private readonly ownsRenderer: boolean;
 
-  constructor(private lineCanvas: HTMLCanvasElement) {
-    this.renderer.setClearColor(0x000000, 1);
-    const el = this.renderer.domElement;
-    el.id = 'gl';
-    // sits in the same grid cell as the 2D canvas; clicks fall through to it
-    Object.assign(el.style, { gridArea: '1 / 1', pointerEvents: 'none', display: 'none' });
-    lineCanvas.after(el);
+  constructor(private lineCanvas: HTMLCanvasElement, renderer?: THREE.WebGLRenderer) {
+    this.ownsRenderer = !renderer;
+    this.renderer = renderer ?? new THREE.WebGLRenderer({ antialias: true });
+    if (this.ownsRenderer) {
+      this.renderer.setClearColor(0x000000, 1);
+      const el = this.renderer.domElement;
+      el.id = 'gl';
+      // sits in the same grid cell as the 2D canvas; clicks fall through to it
+      Object.assign(el.style, { gridArea: '1 / 1', pointerEvents: 'none', display: 'none' });
+      lineCanvas.after(el);
+    }
 
     this.scene.add(new THREE.AmbientLight(0xffffff, 0.9));
     const sun = new THREE.DirectionalLight(0xffffff, 2.2);
@@ -81,10 +91,18 @@ export class Porcelain3D {
     el.style.width = cssW;
     el.style.height = cssH;
     if (W === this.W && H === this.H && dpr === this.renderer.getPixelRatio()) return;
-    this.W = W;
-    this.H = H;
     this.renderer.setPixelRatio(dpr);
     this.renderer.setSize(W, H, false);
+    this.setFrame(W, H);
+  }
+
+  /**
+   * The logical canvas, W×H: where the camera stands so z = 0 maps one to
+   * one onto it. All `resize` does when the renderer is the host's.
+   */
+  setFrame(W: number, H: number): void {
+    this.W = W;
+    this.H = H;
     const cam = this.camera;
     this.camDist = H / 2 / Math.tan((FOV / 2) * DEG);
     cam.aspect = W / H;
@@ -172,18 +190,40 @@ export class Porcelain3D {
   }
 
   setVisible(v: boolean): void {
-    this.renderer.domElement.style.display = v ? 'block' : 'none';
+    if (this.ownsRenderer) this.renderer.domElement.style.display = v ? 'block' : 'none';
   }
 
-  private getMediaTex(media: HTMLImageElement | HTMLVideoElement): THREE.Texture {
+  /**
+   * Whether the pieces' porcelain shows (the default), or only what is drawn
+   * on them, the crack lines, and the lacquer: an overlay, for a host that
+   * draws the pieces itself.
+   */
+  setBodiesVisible(v: boolean): void {
+    this.bodiesShown = v;
+    if (this.mats) for (const m of new Set(this.mats.body)) m.visible = v;
+  }
+
+  private getMediaTex(media: HTMLImageElement | HTMLVideoElement | THREE.Texture): THREE.Texture {
+    // a texture is the host's own, set up as it wants: used as it is, never disposed here
+    if (media instanceof THREE.Texture) {
+      if (this.mediaEl !== media) this.releaseMedia();
+      this.mediaEl = media;
+      return media;
+    }
     if (this.mediaEl === media && this.mediaTex) return this.mediaTex;
-    this.mediaTex?.dispose();
+    this.releaseMedia();
     this.mediaEl = media;
     const tex = media instanceof HTMLVideoElement ? new THREE.VideoTexture(media) : new THREE.Texture(media);
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.anisotropy = this.renderer.capabilities.getMaxAnisotropy();
     tex.needsUpdate = true;
     return (this.mediaTex = tex);
+  }
+
+  private releaseMedia() {
+    this.mediaTex?.dispose();
+    this.mediaTex = null;
+    this.mediaEl = null;
   }
 
   private makeMaterials(tex: THREE.Texture, rect: Rect) {
@@ -198,12 +238,13 @@ export class Porcelain3D {
     lineTex.offset.set(rect.x / this.W, (this.H - rect.y - rect.h) / this.H);
 
     const hidden = new THREE.MeshBasicMaterial({ visible: false });
+    const visible = this.bodiesShown;
     return {
       // ExtrudeGeometry groups after splitCaps(): 0 = front, 1 = sides, 2 = back
       body: [
-        new THREE.MeshBasicMaterial({ map: tex }),
-        new THREE.MeshLambertMaterial({ color: 0xf1ede4 }),
-        new THREE.MeshLambertMaterial({ color: 0xe6e1d6 }),
+        new THREE.MeshBasicMaterial({ map: tex, visible }),
+        new THREE.MeshLambertMaterial({ color: 0xf1ede4, visible }),
+        new THREE.MeshLambertMaterial({ color: 0xe6e1d6, visible }),
       ],
       lines: [
         new THREE.MeshBasicMaterial({
@@ -224,8 +265,8 @@ export class Porcelain3D {
     this.mats = null;
   }
 
-  /** rect = media rect on the logical canvas. */
-  build(sh: Shards | null, media: HTMLImageElement | HTMLVideoElement | null, rect: Rect | null, opts: BuildOptions): void {
+  /** rect = media rect on the logical canvas. A texture as media is the host's: used as it is. */
+  build(sh: Shards | null, media: HTMLImageElement | HTMLVideoElement | THREE.Texture | null, rect: Rect | null, opts: BuildOptions): void {
     this.disposeAll();
     this.seed = opts.seed;
     if (!sh || !media || !rect) return;
@@ -277,9 +318,34 @@ export class Porcelain3D {
     if (this.mediaTex) this.mediaTex.needsUpdate = true;
   }
 
-  render(linesDirty: boolean): void {
+  /**
+   * Draws the scene: on its own canvas, or into `target` (cleared first to
+   * `clear`, transparent by default). Whatever the renderer had set, target
+   * and clear colour, is put back after.
+   */
+  render(linesDirty: boolean, target?: THREE.WebGLRenderTarget, clear: { color: THREE.ColorRepresentation; alpha: number } = { color: 0x000000, alpha: 0 }): void {
     if (linesDirty && this.lineTex) this.lineTex.needsUpdate = true;
-    this.renderer.render(this.scene, this.camera);
+    if (!target) { this.renderer.render(this.scene, this.camera); return; }
+    const r = this.renderer;
+    const before = { target: r.getRenderTarget(), color: r.getClearColor(new THREE.Color()), alpha: r.getClearAlpha(), autoClear: r.autoClear };
+    r.setRenderTarget(target);
+    r.setClearColor(clear.color, clear.alpha);
+    r.clear();
+    r.autoClear = false;
+    r.render(this.scene, this.camera);
+    r.autoClear = before.autoClear;
+    r.setClearColor(before.color, before.alpha);
+    r.setRenderTarget(before.target);
+  }
+
+  /** Lets go of everything it made: meshes, materials, textures. Not the host's renderer. */
+  dispose(): void {
+    this.disposeAll();
+    this.releaseMedia();
+    this.lineTex?.dispose();
+    this.lineTex = null;
+    if (this.lacquer) { this.scene.remove(this.lacquer.mesh); this.lacquer.mesh.geometry.dispose(); this.lacquer.mesh.material.dispose(); this.lacquer.tex.dispose(); this.lacquer = null; }
+    if (this.ownsRenderer) this.renderer.dispose();
   }
 }
 

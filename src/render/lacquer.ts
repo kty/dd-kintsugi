@@ -8,10 +8,10 @@
 // strokes cross. Cutting the blurred map at a level gives the lacquer's edge:
 // smooth, flowing, much less detailed than the cracks under it.
 
-import type { Params } from '@/core/params';
-import type { Rect } from '@/media';
-import type { Face } from '@/sim/shards';
-import { ARM_REACH, coatProgress, FILL_RUN, type Pool, type RepairTimeline, type SeamGeometry } from '@/sim/repair';
+import type { Params } from '../core/params';
+import type { Rect } from '../media';
+import type { Face } from '../sim/shards';
+import { ARM_REACH, coatProgress, FILL_RUN, type Pool, type RepairTimeline, type SeamGeometry } from '../sim/repair';
 import { widthAt, type WidthParams } from './width';
 
 export type LacquerParams = WidthParams & Pick<Params,

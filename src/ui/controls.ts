@@ -5,7 +5,7 @@
 import { createPane, type KeysConfig } from '@kty/tweakpane-plus';
 import { CANVAS_KEYS, CANVAS_MAX, CANVAS_MIN, DEFAULTS, DRIFT_KEYS, KINTSUGI_KEYS, LOOK_KEYS, PANE_ID, PLAYBACK_KEYS, SCENE_3D_KEYS, type ParamKey, type Params } from '@/core/params';
 import type { Quality } from '@/lib/recorder';
-import { addDriftMotion, addDriftTurn, addShapeFolders, presetRecipes } from './simPanel';
+import { addDriftMotion, addDriftTurn, addKintsugiFolder, addLookFolder, addModes, addShapeFolders, addThickness, presetRecipes } from './simPanel';
 import { APP_DEFAULTS } from '@/core/presets';
 import { attachTips } from './tips';
 
@@ -72,7 +72,6 @@ const fmtSpeed = (v: number) => {
   return x >= 1 ? `×${+x.toFixed(2)}` : `×1/${+(1 / x).toFixed(1)}`;
 };
 const int = (v: number) => v.toFixed(0);
-const pct = (v: number) => `${Math.round(v * 100)}%`;
 export const RECORD_TITLE = '⏺ Record replay  (v)';
 
 export function createControls(container: HTMLElement, P: Params, state: ControlsState, h: ControlsHandlers) {
@@ -121,8 +120,7 @@ export function createControls(container: HTMLElement, P: Params, state: Control
   });
   const { pane } = ui;
 
-  pane.addBinding(P, 'designMode', { label: 'design mode (d)' });
-  pane.addBinding(P, 'kintsugiMode', { label: 'kintsugi mode (k)' });
+  addModes(pane, P, { keys: true });
 
   const fPresets = pane.addFolder({ title: 'Presets', expanded: false });
   ui.addPresets(fPresets);
@@ -152,41 +150,8 @@ export function createControls(container: HTMLElement, P: Params, state: Control
 
   addShapeFolders(pane, P);
 
-  const fLook = pane.addFolder({ title: 'Look', expanded: false });
-  fLook.addBinding(P, 'showLines', { label: 'show lines' });
-  fLook.addBinding(P, 'lineColor', { label: 'line color' });
-  fLook.addBinding(P, 'lineWidth', { min: 0.25, max: 32, step: 0.05, label: 'width' });
-  fLook.addBinding(P, 'widthFalloff', { min: 0.1, max: 1.2, step: 0.01, label: 'width falloff' });
-  fLook.addBinding(P, 'taper', { min: 0, max: 1, step: 0.01 });
-  fLook.addBinding(P, 'widthNoise', { min: 0, max: 1, step: 0.01, label: 'lumpiness' });
-  fLook.addBinding(P, 'minWidth', { min: 0.1, max: 4, step: 0.05, label: 'min width' });
-  fLook.addBinding(P, 'junctionBlob', { min: 0, max: 6, step: 0.05, label: 'junction pool' });
-
-  // kintsugi mode: the repair's timing, then the lacquer's shape, then its gold
-  const fKin = pane.addFolder({ title: 'Kintsugi', expanded: false });
-  // timing: how long the video is and how it splits; the read-out does the maths
-  fKin.addBinding(P, 'take', { label: 'play', options: { preview: 'preview', final: 'final' } });
-  fKin.addBinding(P, 'finalLength', { label: 'final length' });
-  fKin.addBinding(P, 'previewLength', { label: 'preview length' });
-  fKin.addBinding(P, 'reassemble', { min: 0.02, max: 0.95, step: 0.01, label: 'reassemble', format: pct });
-  fKin.addBinding(P, 'holdEnd', { min: 0, max: 0.5, step: 0.01, label: 'hold at end', format: pct });
-  fKin.addBinding(state.timing, 'info', { readonly: true, multiline: true, rows: 3, label: 'timing', interval: 250 });
-  fKin.addBinding(P, 'coats', { min: 1, max: 12, step: 1, label: 'coats' });
-  fKin.addBinding(P, 'dryPause', { min: 0, max: 3, step: 0.05, label: 'pause between coats' });
-  fKin.addBinding(P, 'lacquerWidth', { min: 0.5, max: 40, step: 0.1, label: 'coat width' });
-  fKin.addBinding(P, 'lacquerTaper', { min: 0, max: 2, step: 0.01, label: 'follow crack width' });
-  fKin.addBinding(P, 'lacquerLumps', { min: 0, max: 1, step: 0.01, label: 'lumpiness' });
-  fKin.addBinding(P, 'lacquerFlow', { min: 0, max: 40, step: 0.1, label: 'flow' });
-  fKin.addBinding(P, 'lacquerEdge', { min: 0.02, max: 1, step: 0.01, label: 'edge level' });
-  fKin.addBinding(P, 'lacquerPools', { min: 0, max: 8, step: 0.05, label: 'junction webs' });
-  fKin.addBinding(P, 'lacquerGrain', { min: 0, max: 1.5, step: 0.01, label: 'ragged edge' });
-  fKin.addBinding(P, 'lostPieces', { min: 0, max: 3000, step: 10, label: 'lost pieces px²' });
-  fKin.addBinding(P, 'lacquerColor', { label: 'gold' });
-  fKin.addBinding(P, 'lacquerShine', { label: 'highlight' });
-  fKin.addBinding(P, 'lacquerGloss', { min: 0, max: 2, step: 0.01, label: 'gloss' });
-  fKin.addBinding(P, 'lacquerRelief', { min: 0, max: 4, step: 0.01, label: 'relief' });
-  fKin.addBinding(P, 'lacquerLight', { min: -180, max: 180, step: 1, label: 'light from°' });
-  fKin.addBinding(P, 'crackFade', { min: 0, max: 1, step: 0.01, label: 'crack lines' });
+  addLookFolder(pane, P);
+  addKintsugiFolder(pane, P, state.timing);
 
   const fPorc = pane.addFolder({ title: 'Porcelain & shards', expanded: false });
   fPorc.addBinding(state.media, 'file', { readonly: true, label: 'media' });
@@ -196,7 +161,7 @@ export function createControls(container: HTMLElement, P: Params, state: Control
   fPorc.addBinding(P, 'mediaScale', { min: 0.2, max: 1.5, step: 0.01, label: 'scale' });
   addDriftMotion(fPorc, P);
   fPorc.addBinding(P, 'render3d', { label: '3D shards' });
-  fPorc.addBinding(P, 'thickness', { min: 0, max: 40, step: 0.5, label: 'thickness' });
+  addThickness(fPorc, P);
   addDriftTurn(fPorc, P);
 
   // Playback speed is shown on a log slider, so the widget binds to a proxy

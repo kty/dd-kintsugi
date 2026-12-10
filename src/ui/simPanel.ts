@@ -54,6 +54,65 @@ export function addShapeFolders(pane: Folder, P: Params): void {
   fPath.addBinding(P, 'radialPull', { min: 0, max: 1, step: 0.01, label: 'radial pull' });
 }
 
+/** Design mode and kintsugi mode: how the sim is shown. `keys` adds their keyboard keys to the labels. */
+export function addModes(pane: Folder, P: Params, { keys = false } = {}): void {
+  pane.addBinding(P, 'designMode', { label: keys ? 'design mode (d)' : 'design mode' });
+  pane.addBinding(P, 'kintsugiMode', { label: keys ? 'kintsugi mode (k)' : 'kintsugi mode' });
+}
+
+/** The crack lines' look. */
+export function addLookFolder(pane: Folder, P: Params): Folder {
+  const fLook = pane.addFolder({ title: 'Look', expanded: false });
+  fLook.addBinding(P, 'showLines', { label: 'show lines' });
+  fLook.addBinding(P, 'lineColor', { label: 'line color' });
+  fLook.addBinding(P, 'lineWidth', { min: 0.25, max: 32, step: 0.05, label: 'width' });
+  fLook.addBinding(P, 'widthFalloff', { min: 0.1, max: 1.2, step: 0.01, label: 'width falloff' });
+  fLook.addBinding(P, 'taper', { min: 0, max: 1, step: 0.01 });
+  fLook.addBinding(P, 'widthNoise', { min: 0, max: 1, step: 0.01, label: 'lumpiness' });
+  fLook.addBinding(P, 'minWidth', { min: 0.1, max: 4, step: 0.05, label: 'min width' });
+  fLook.addBinding(P, 'junctionBlob', { min: 0, max: 6, step: 0.05, label: 'junction pool' });
+  return fLook;
+}
+
+const pct = (v: number) => `${Math.round(v * 100)}%`;
+
+/**
+ * Kintsugi mode: the repair's timing, then the lacquer's shape, then its
+ * gold. `timing.info` is a read-out of when each part starts and ends.
+ */
+export function addKintsugiFolder(pane: Folder, P: Params, timing: { readonly info: string }): Folder {
+  const fKin = pane.addFolder({ title: 'Kintsugi', expanded: false });
+  // timing: how long the video is and how it splits; the read-out does the maths
+  fKin.addBinding(P, 'take', { label: 'play', options: { preview: 'preview', final: 'final' } });
+  fKin.addBinding(P, 'finalLength', { label: 'final length' });
+  fKin.addBinding(P, 'previewLength', { label: 'preview length' });
+  fKin.addBinding(P, 'reassemble', { min: 0.02, max: 0.95, step: 0.01, label: 'reassemble', format: pct });
+  fKin.addBinding(P, 'holdEnd', { min: 0, max: 0.5, step: 0.01, label: 'hold at end', format: pct });
+  fKin.addBinding(timing, 'info', { readonly: true, multiline: true, rows: 3, label: 'timing', interval: 250 });
+  fKin.addBinding(P, 'coats', { min: 1, max: 12, step: 1, label: 'coats' });
+  fKin.addBinding(P, 'dryPause', { min: 0, max: 3, step: 0.05, label: 'pause between coats' });
+  fKin.addBinding(P, 'lacquerWidth', { min: 0.5, max: 40, step: 0.1, label: 'coat width' });
+  fKin.addBinding(P, 'lacquerTaper', { min: 0, max: 2, step: 0.01, label: 'follow crack width' });
+  fKin.addBinding(P, 'lacquerLumps', { min: 0, max: 1, step: 0.01, label: 'lumpiness' });
+  fKin.addBinding(P, 'lacquerFlow', { min: 0, max: 40, step: 0.1, label: 'flow' });
+  fKin.addBinding(P, 'lacquerEdge', { min: 0.02, max: 1, step: 0.01, label: 'edge level' });
+  fKin.addBinding(P, 'lacquerPools', { min: 0, max: 8, step: 0.05, label: 'junction webs' });
+  fKin.addBinding(P, 'lacquerGrain', { min: 0, max: 1.5, step: 0.01, label: 'ragged edge' });
+  fKin.addBinding(P, 'lostPieces', { min: 0, max: 3000, step: 10, label: 'lost pieces px²' });
+  fKin.addBinding(P, 'lacquerColor', { label: 'gold' });
+  fKin.addBinding(P, 'lacquerShine', { label: 'highlight' });
+  fKin.addBinding(P, 'lacquerGloss', { min: 0, max: 2, step: 0.01, label: 'gloss' });
+  fKin.addBinding(P, 'lacquerRelief', { min: 0, max: 4, step: 0.01, label: 'relief' });
+  fKin.addBinding(P, 'lacquerLight', { min: -180, max: 180, step: 1, label: 'light from°' });
+  fKin.addBinding(P, 'crackFade', { min: 0, max: 1, step: 0.01, label: 'crack lines' });
+  return fKin;
+}
+
+/** The 3D slabs' thickness. */
+export function addThickness(f: Folder, P: Params): void {
+  f.addBinding(P, 'thickness', { min: 0, max: 40, step: 0.5, label: 'thickness' });
+}
+
 /** Drift knobs, part 1: where shards go. */
 export function addDriftMotion(f: Folder, P: Params): void {
   f.addBinding(P, 'driftSpeed', { min: 0, max: 2, step: 0.005, label: 'drift speed' });
@@ -95,6 +154,8 @@ export interface SimPanelHandlers {
   rebuild(keys: ParamKey[]): void;
   /** Only drift params changed: no rebuild, the next frame's poses pick them up. */
   drift(keys: ParamKey[]): void;
+  /** Only how it is shown changed (look, kintsugi mode, the modes, thickness): optional. */
+  view?(keys: ParamKey[]): void;
 }
 
 export interface SimPanelOptions {
@@ -106,6 +167,14 @@ export interface SimPanelOptions {
    * must scan this package's src/ui (`@source`). Default false.
    */
   tips?: boolean;
+  /**
+   * Everything else this app's panel has that a host can show too: design
+   * and kintsugi mode, the lines' Look, the Kintsugi folder (with `timing`,
+   * its read-out) and the slabs' thickness. Off by default: only the sim.
+   */
+  full?: { timing: { readonly info: string } };
+  /** Builds the host's own rows at the top of the panel, above everything else. */
+  top?(pane: Folder): void;
 }
 
 export interface SimPanel {
@@ -116,18 +185,22 @@ export interface SimPanel {
 }
 
 /**
- * Builds only the sim's sections (Presets, Actions, Impact, Growth, Branching,
- * Line character, Shard drift) into `container`, bound to `P`. `P` has the same
+ * Builds the sim's sections (Presets, Actions, Impact, Growth, Branching,
+ * Line character, Shard drift), and with `full` the look's too, into
+ * `container`, bound to `P`. `P` has the same
  * shape as this app's params, so "Copy params" text moves between the two apps.
  */
 export function createSimPanel(container: HTMLElement, P: Params, h: SimPanelHandlers, opts: SimPanelOptions = {}): SimPanel {
   const rebuild = (_: Params, keys: ParamKey[]) => h.rebuild(keys);
   const drift = (_: Params, keys: ParamKey[]) => h.drift(keys);
+  const view = h.view ? (_: Params, keys: ParamKey[]) => h.view!(keys) : undefined;
+  const viewKey = view ? { effect: view } : {};
   const keys: KeysConfig<Params> = {};
   for (const k of Object.keys(DEFAULTS) as ParamKey[]) {
-    if (PLAYBACK_KEYS.has(k) || CANVAS_KEYS.has(k) || k === 'canvasPadding') keys[k] = { presets: false };
+    if (CANVAS_KEYS.has(k) || k === 'canvasPadding') keys[k] = { presets: false };
+    else if (PLAYBACK_KEYS.has(k)) keys[k] = { presets: false, ...viewKey };
     else if (DRIFT_KEYS.has(k)) keys[k] = { effect: drift };
-    else if (VIEW_KEYS.has(k)) keys[k] = {};
+    else if (VIEW_KEYS.has(k)) keys[k] = viewKey;
     else keys[k] = { effect: rebuild, covers: [drift] };
   }
 
@@ -153,6 +226,9 @@ export function createSimPanel(container: HTMLElement, P: Params, h: SimPanelHan
     return !!read;
   };
 
+  opts.top?.(pane);
+  if (opts.full) addModes(pane, P);
+
   const fPresets = pane.addFolder({ title: 'Presets', expanded: false });
   ui.addPresets(fPresets);
 
@@ -171,8 +247,13 @@ export function createSimPanel(container: HTMLElement, P: Params, h: SimPanelHan
   ui.addActions(actions);
 
   addShapeFolders(pane, P);
+  if (opts.full) {
+    addLookFolder(pane, P);
+    addKintsugiFolder(pane, P, opts.full.timing);
+  }
   const fDrift = pane.addFolder({ title: 'Shard drift', expanded: false });
   addDriftMotion(fDrift, P);
+  if (opts.full) addThickness(fDrift, P);
   addDriftTurn(fDrift, P);
 
   const tipInfo = opts.tips ? attachTips(pane, container) : null;
