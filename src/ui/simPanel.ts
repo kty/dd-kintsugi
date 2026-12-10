@@ -38,7 +38,7 @@ export function addShapeFolders(pane: Folder, P: Params): void {
 
   const fBranch = pane.addFolder({ title: 'Branching', expanded: false });
   fBranch.addBinding(P, 'branchChance', { min: 0, max: 6, step: 0.05, label: 'amount /100px' });
-  fBranch.addBinding(P, 'branchAngle', { min: 0, max: 120, step: 1, label: 'angle°' });
+  fBranch.addBinding(P, 'branchAngle', { min: 0, max: 360, step: 1, label: 'angle°' });
   fBranch.addBinding(P, 'branchAngleJitter', { min: 0, max: 60, step: 1, label: 'angle jitter°' });
   fBranch.addBinding(P, 'forkSymmetry', { min: 0, max: 1, step: 0.01, label: 'Y-fork ratio' });
   fBranch.addBinding(P, 'minBranchSpacing', { min: 0, max: 300, step: 1, label: 'min spacing' });
@@ -64,9 +64,9 @@ export function addDriftMotion(f: Folder, P: Params): void {
 
 /** Drift knobs, part 2: how shards turn, and which stay put. */
 export function addDriftTurn(f: Folder, P: Params): void {
-  f.addBinding(P, 'spin', { min: 0, max: 60, step: 0.1, label: 'spin°/100f' });
+  f.addBinding(P, 'spin', { min: -60, max: 60, step: 0.1, label: 'spin°/100f' });
   f.addBinding(P, 'tumble', { min: 0, max: 60, step: 0.1, label: 'tumble°/100f' });
-  f.addBinding(P, 'depthDrift', { min: 0, max: 2, step: 0.01, label: 'depth drift' });
+  f.addBinding(P, 'depthDrift', { min: -2, max: 2, step: 0.01, label: 'depth drift' });
   f.addBinding(P, 'driftEase', { min: 1, max: 600, step: 1, label: 'ease-in (f)' });
   f.addBinding(P, 'anchorLargest', { label: 'anchor largest' });
   f.addBinding(P, 'shardEdges', { label: 'shard edges' });

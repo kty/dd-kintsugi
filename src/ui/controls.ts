@@ -148,7 +148,7 @@ export function createControls(container: HTMLElement, P: Params, state: Control
   const fLook = pane.addFolder({ title: 'Look', expanded: false });
   fLook.addBinding(P, 'showLines', { label: 'show lines' });
   fLook.addBinding(P, 'lineColor', { label: 'line color' });
-  fLook.addBinding(P, 'lineWidth', { min: 0.25, max: 16, step: 0.05, label: 'width' });
+  fLook.addBinding(P, 'lineWidth', { min: 0.25, max: 32, step: 0.05, label: 'width' });
   fLook.addBinding(P, 'widthFalloff', { min: 0.1, max: 1.2, step: 0.01, label: 'width falloff' });
   fLook.addBinding(P, 'taper', { min: 0, max: 1, step: 0.01 });
   fLook.addBinding(P, 'widthNoise', { min: 0, max: 1, step: 0.01, label: 'lumpiness' });
