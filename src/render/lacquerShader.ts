@@ -17,6 +17,7 @@ export const LACQUER_FRAG = /* glsl */ `
 uniform sampler2D uMap;
 uniform vec2 uTexel;
 uniform float uLevel;
+uniform float uGrain;
 uniform float uRelief;
 uniform float uGloss;
 uniform vec3 uColor;
@@ -24,17 +25,34 @@ uniform vec3 uShine;
 uniform vec3 uLight;
 varying vec2 vUv;
 
+// value noise, for the fine raggedness of a hand-laid edge
+float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float vnoise(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  vec2 u = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash(i), hash(i + vec2(1, 0)), u.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), u.x), u.y);
+}
+// the edge level here: nudged up and down a little, at two small scales
+float level(vec2 uv) {
+  vec2 px = uv / uTexel;
+  float n = vnoise(px * 0.12) * 0.6 + vnoise(px * 0.4) * 0.3 + vnoise(px * 1.1) * 0.1;
+  return uLevel * (1.0 + uGrain * (n - 0.5) * 1.6);
+}
+
 // height of the bead: 0 at the edge, rising fast then flattening (round section)
 float height(vec2 uv) {
-  float d = texture2D(uMap, uv).r;
+  float d = texture2D(uMap, uv).g;
   float h = clamp((d - uLevel) / max(0.02, 0.85 - uLevel), 0.0, 1.0);
-  return sqrt(h * (2.0 - h)); // quarter circle: steep at the rim, flat on top
+  // a low plateau: the rim rounds off, the top stays nearly flat, as lacquer
+  // levels itself out under its own weight
+  return smoothstep(0.0, 0.45, h) * 0.85 + h * 0.15;
 }
 
 void main() {
   float d = texture2D(uMap, vUv).r;
   float aa = max(fwidth(d), 1e-4);
-  float mask = smoothstep(uLevel - aa, uLevel + aa, d);
+  float lv = level(vUv);
+  float mask = smoothstep(lv - aa, lv + aa, d);
   if (mask < 0.004) discard;
 
   vec2 dx = vec2(uTexel.x * 1.5, 0.0), dy = vec2(0.0, uTexel.y * 1.5);

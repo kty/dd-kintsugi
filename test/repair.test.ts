@@ -12,8 +12,9 @@ const START = 5000;
 const tl = repairTimeline(P, shards, geo, START);
 
 describe('seams', () => {
-  it('cover every crack edge between two different pieces, once', () => {
-    const between = shards.edges.filter((e) => e.face[0] >= 0 && e.face[1] >= 0 && e.face[0] !== e.face[1]);
+  it('cover every crack edge inside the piece, hairlines included, once', () => {
+    const between = shards.edges.filter((e) => e.face[0] >= 0 && e.face[1] >= 0);
+    expect(between.some((e) => e.face[0] === e.face[1])).toBe(true);
     const pieces = geo.seams.reduce((n, s) => n + s.lump.length, 0);
     expect(pieces).toBe(between.length);
     const pairs = new Set(geo.seams.map((s) => s.faces.join()));
@@ -28,9 +29,17 @@ describe('seams', () => {
     }
   });
 
-  it('pool where three or more pieces meet', () => {
+  it('web the corners where three or more pieces meet, along the arms leaving the junction', () => {
     expect(geo.pools.length).toBeGreaterThan(0);
-    for (const p of geo.pools) expect(new Set(p.faces).size).toBeGreaterThanOrEqual(3);
+    for (const p of geo.pools) {
+      expect(new Set(p.faces).size).toBeGreaterThanOrEqual(3);
+      expect(p.arms.length).toBeGreaterThanOrEqual(2);
+      for (const arm of p.arms) {
+        expect(arm[0]).toBeCloseTo(p.x, 3);
+        expect(arm[1]).toBeCloseTo(p.y, 3);
+        expect(arm.length).toBeGreaterThanOrEqual(4);
+      }
+    }
   });
 });
 
@@ -49,6 +58,7 @@ describe('repair timeline', () => {
 
   it('lands each piece at the second its replayed sim time comes back to its release', () => {
     for (const f of shards.faces) {
+      if (tl.lost.has(f.id)) continue;
       if (!Number.isFinite(f.release)) { expect(tl.landed[f.id]).toBe(0); continue; }
       const s = tl.landed[f.id]!;
       expect(s).toBeGreaterThan(0);
@@ -78,6 +88,16 @@ describe('repair timeline', () => {
     expect(coatProgress(P, at, 0, at + P.coatSeconds / 2)).toBeCloseTo(0.5);
     expect(coatProgress(P, at, 1, at + P.coatSeconds + P.coatPause / 2)).toBe(0);
     expect(coatProgress(P, at, 1, at + P.coatSeconds + P.coatPause + P.coatSeconds)).toBe(1);
+  });
+
+  it('loses the smallest pieces, and fills their holes once every piece around them is home', () => {
+    expect(tl.lost.size).toBeGreaterThan(0);
+    for (const id of tl.lost) expect(Math.abs(shards.faces[id]!.area)).toBeLessThan(P.lostPieces);
+    geo.seams.forEach((s) => {
+      const [a, b] = s.faces;
+      if (tl.lost.has(a) && !tl.lost.has(b)) expect(tl.landed[a]).toBeGreaterThanOrEqual(tl.landed[b]!);
+    });
+    expect(repairTimeline({ ...P, lostPieces: 0 }, shards, geo, START).lost.size).toBe(0);
   });
 
   it('keeps the anchored piece home from the start', () => {

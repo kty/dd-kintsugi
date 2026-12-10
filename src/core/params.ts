@@ -77,15 +77,18 @@ export const DEFAULTS = {
   coats: 5, // layers of lacquer laid on each seam
   coatSeconds: 1.2, // one coat: the brush running along a seam
   coatPause: 0.6, // drying pause between coats
-  lacquerWidth: 5, // width of one coat's stroke (px)
-  lacquerLumps: 0.5, // uneven width along the seam
+  lacquerWidth: 4.5, // width of one coat's stroke (px)
+  lacquerLumps: 0.25, // uneven width along the seam
   lacquerFlow: 6, // how far the lacquer runs and smooths over the detail (px)
   lacquerEdge: 0.3, // where the edge of the lacquer sits: lower = spreads wider
-  lacquerPools: 1.2, // extra pools where seams meet
+  lacquerTaper: 1, // how much the lacquer follows the crack's own width: thick trunks, fine branches
+  lacquerPools: 2, // how far the lacquer webs across the corners where seams meet
+  lacquerGrain: 0.35, // fine raggedness of the lacquer's edge
+  lostPieces: 250, // pieces smaller than this (px²) are lost: their hole is filled with lacquer
   lacquerColor: '#c99a2e',
   lacquerShine: '#fff1c2', // highlight colour
-  lacquerGloss: 0.7, // highlight strength
-  lacquerRelief: 1, // how raised and rounded the lacquer looks
+  lacquerGloss: 0.45, // highlight strength
+  lacquerRelief: 0.4, // how raised and rounded the lacquer looks
   lacquerLight: 135, // where the light comes from (deg, 0 = right, 90 = top)
   crackFade: 0.15, // crack lines in kintsugi mode (0 = hidden, 1 = as set in Look)
 
@@ -107,7 +110,7 @@ export const PLAYBACK_KEYS = new Set<ParamKey>(['playbackSpeed', 'autoLoop', 'ho
 /** Kintsugi mode's timing and the lacquer's look: replay the repair, no re-simulating. */
 export const KINTSUGI_KEYS = new Set<ParamKey>([
   'flySeconds', 'coats', 'coatSeconds', 'coatPause', 'lacquerWidth', 'lacquerLumps', 'lacquerFlow', 'lacquerEdge',
-  'lacquerPools', 'lacquerColor', 'lacquerShine', 'lacquerGloss', 'lacquerRelief', 'lacquerLight', 'crackFade',
+  'lacquerTaper', 'lacquerPools', 'lacquerGrain', 'lostPieces', 'lacquerColor', 'lacquerShine', 'lacquerGloss', 'lacquerRelief', 'lacquerLight', 'crackFade',
 ]);
 
 /** Drift values that hold every shard at rest: what crack design mode renders with. */

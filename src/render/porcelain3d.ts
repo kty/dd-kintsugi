@@ -23,7 +23,7 @@ import type { Params } from '@/core/params';
 import { LACQUER_VERT, LACQUER_FRAG } from './lacquerShader';
 
 export type LacquerLook = Pick<Params,
-  'coats' | 'lacquerEdge' | 'lacquerColor' | 'lacquerShine' | 'lacquerGloss' | 'lacquerRelief' | 'lacquerLight'>;
+  'coats' | 'lacquerEdge' | 'lacquerGrain' | 'lacquerColor' | 'lacquerShine' | 'lacquerGloss' | 'lacquerRelief' | 'lacquerLight'>;
 
 const FOV = 30;
 
@@ -127,6 +127,7 @@ export class Porcelain3D {
         uniforms: {
           uMap: { value: tex },
           uTexel: { value: new THREE.Vector2() },
+          uGrain: { value: 0 },
           uLevel: { value: 0.1 },
           uRelief: { value: 1 },
           uGloss: { value: 0.7 },
@@ -155,6 +156,7 @@ export class Porcelain3D {
     // the edge level counts in coats: a single coat already shows as a thin line
     u.uLevel!.value = Math.max(0.004, L.lacquerEdge / Math.max(1, Math.round(L.coats)));
     u.uRelief!.value = L.lacquerRelief;
+    u.uGrain!.value = L.lacquerGrain;
     u.uGloss!.value = L.lacquerGloss;
     (u.uColor!.value as THREE.Color).set(L.lacquerColor);
     (u.uShine!.value as THREE.Color).set(L.lacquerShine);

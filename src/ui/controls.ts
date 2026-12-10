@@ -162,10 +162,13 @@ export function createControls(container: HTMLElement, P: Params, state: Control
   fKin.addBinding(P, 'coatSeconds', { min: 0.1, max: 10, step: 0.05, label: 'coat time (s)' });
   fKin.addBinding(P, 'coatPause', { min: 0, max: 10, step: 0.05, label: 'drying pause (s)' });
   fKin.addBinding(P, 'lacquerWidth', { min: 0.5, max: 40, step: 0.1, label: 'coat width' });
+  fKin.addBinding(P, 'lacquerTaper', { min: 0, max: 2, step: 0.01, label: 'follow crack width' });
   fKin.addBinding(P, 'lacquerLumps', { min: 0, max: 1, step: 0.01, label: 'lumpiness' });
   fKin.addBinding(P, 'lacquerFlow', { min: 0, max: 40, step: 0.1, label: 'flow' });
   fKin.addBinding(P, 'lacquerEdge', { min: 0.02, max: 1, step: 0.01, label: 'edge level' });
-  fKin.addBinding(P, 'lacquerPools', { min: 0, max: 6, step: 0.05, label: 'junction pools' });
+  fKin.addBinding(P, 'lacquerPools', { min: 0, max: 8, step: 0.05, label: 'junction webs' });
+  fKin.addBinding(P, 'lacquerGrain', { min: 0, max: 1.5, step: 0.01, label: 'ragged edge' });
+  fKin.addBinding(P, 'lostPieces', { min: 0, max: 3000, step: 10, label: 'lost pieces px²' });
   fKin.addBinding(P, 'lacquerColor', { label: 'gold' });
   fKin.addBinding(P, 'lacquerShine', { label: 'highlight' });
   fKin.addBinding(P, 'lacquerGloss', { min: 0, max: 2, step: 0.01, label: 'gloss' });
