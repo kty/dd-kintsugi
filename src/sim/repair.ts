@@ -3,15 +3,37 @@
 // are back in place. Pure: no DOM, no three.js.
 //
 // Time here is the repair clock, in real seconds from the start of the replay
-// (not sim frames): the fly-in is squeezed into `flySeconds` whatever the drift
-// settings, and coats take as long as they are set to take.
+// (not sim frames). The video's length is set, and split in shares: the pieces
+// come back over the first share (whatever the drift settings), the finished
+// piece holds still over the last, and the gold flows at whatever speed gets
+// the last coat done as the hold begins.
 
-import type { Params } from '../core/params';
+import { clockSeconds, type Params } from '../core/params';
 import { noise1 } from '../core/random';
 import type { Face, Shards } from './shards';
 import type { Crack, Sim } from './types';
 
-export type RepairParams = Pick<Params, 'flySeconds' | 'coats' | 'flowSpeed' | 'coatPause' | 'anchorLargest' | 'lostPieces'>;
+export type RepairParams = Pick<Params, 'take' | 'finalLength' | 'previewLength' | 'reassemble' | 'holdEnd' | 'coats' | 'dryPause' | 'anchorLargest' | 'lostPieces'>;
+
+/** The video's length and where its parts end, in seconds. */
+export interface RepairTiming {
+  /** the whole video */
+  total: number;
+  /** the pieces are all back by here */
+  reassembled: number;
+  /** the last coat is done here; the finished piece holds still after it */
+  gilded: number;
+}
+
+/** The timing the chosen take (preview or final) asks for. */
+export function repairTiming(P: Pick<RepairParams, 'take' | 'finalLength' | 'previewLength' | 'reassemble' | 'holdEnd'>): RepairTiming {
+  const total = Math.max(1, clockSeconds(P.take === 'final' ? P.finalLength : P.previewLength) ?? 10);
+  const share = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, Number.isFinite(v) ? v : lo));
+  const reassembled = total * share(P.reassemble, 0.02, 0.95);
+  // the gold gets at least a sliver, however the shares are set
+  const gilded = Math.max(Math.min(total, reassembled + total * 0.03), total * (1 - share(P.holdEnd, 0, 0.9)));
+  return { total, reassembled, gilded };
+}
 
 /**
  * One seam: every crack edge between the same two pieces (or, for a hairline
@@ -137,7 +159,7 @@ export function seamGeometry(sim: Pick<Sim, 'junctions'>, sh: Shards): SeamGeome
 }
 
 /** When, on the repair clock, each piece is back in place, and when the repair ends. */
-export interface RepairTimeline {
+export interface RepairTimeline extends RepairTiming {
   /** sim time the replay starts from: everything has flown off by then */
   start: number;
   /** sim time the fly-in ends at: every loose piece is home before it */
@@ -150,8 +172,13 @@ export interface RepairTimeline {
   seamAt: Float64Array;
   /** per pool: second its first coat starts */
   poolAt: Float64Array;
-  /** second the last coat on the last seam is done */
+  /** second the last coat on the last seam is done (= gilded) */
   end: number;
+  /** the gold's flow speed (px per second), worked out from the timing */
+  speed: number;
+  /** coats, and the pause after each, × its run */
+  coats: number;
+  pause: number;
 }
 
 const isLoose = (P: Pick<RepairParams, 'anchorLargest'>, f: Face) => Number.isFinite(f.release) && !(P.anchorLargest && f.largest);
@@ -169,20 +196,20 @@ export function lostFaces(P: Pick<RepairParams, 'lostPieces' | 'anchorLargest'>,
 
 /**
  * The sim time shown at repair second τ: from `start` (pieces gone) back down
- * to `floor` over flySeconds, on a log curve, so the pieces rush in from far
+ * to `floor` over the reassembly, on a log curve, so the pieces rush in from far
  * away and slow down as they land, landings spread out instead of bunched up.
  */
-export function simTimeAt(P: Pick<RepairParams, 'flySeconds'>, tl: Pick<RepairTimeline, 'start' | 'floor'>, tau: number): number {
-  const F = Math.max(0.01, P.flySeconds);
+export function simTimeAt(tl: Pick<RepairTimeline, 'start' | 'floor' | 'reassembled'>, tau: number): number {
+  const F = Math.max(0.01, tl.reassembled);
   const k = Math.min(1, Math.max(0, tau / F));
   if (tl.start <= tl.floor) return tl.floor;
   return tl.start * Math.pow(tl.floor / tl.start, k);
 }
 
 /** The inverse of simTimeAt: the repair second the sim time comes down to t. */
-function secondAt(P: Pick<RepairParams, 'flySeconds'>, tl: Pick<RepairTimeline, 'start' | 'floor'>, t: number): number {
+function secondAt(tl: Pick<RepairTimeline, 'start' | 'floor' | 'reassembled'>, t: number): number {
   if (tl.start <= tl.floor || t >= tl.start) return 0;
-  const F = Math.max(0.01, P.flySeconds);
+  const F = Math.max(0.01, tl.reassembled);
   return F * Math.min(1, Math.log(tl.start / Math.max(tl.floor, t)) / Math.log(tl.start / tl.floor));
 }
 
@@ -192,24 +219,15 @@ function secondAt(P: Pick<RepairParams, 'flySeconds'>, tl: Pick<RepairTimeline, 
  */
 export const FILL_RUN = 120;
 
-/** How long one coat takes to run `length` px of seam, at the flow speed. */
-export const coatSeconds = (P: Pick<RepairParams, 'flowSpeed'>, length: number) => Math.max(0.05, length / Math.max(1, P.flowSpeed));
-
-/** One coat's cycle on a run of `length` px: the gold flowing down it, then the drying pause. */
-const coatCycle = (P: Pick<RepairParams, 'flowSpeed' | 'coatPause'>, length: number) => coatSeconds(P, length) + Math.max(0, P.coatPause);
-
-/** When the last coat on something touched at `at`, `length` px long, is done. */
-const doneAt = (P: RepairParams, at: number, length: number) =>
-  at + (Math.max(1, Math.round(P.coats)) - 1) * coatCycle(P, length) + coatSeconds(P, length);
-
 /** `start` = sim time the pieces have all gone (the forward replay's end). */
 export function repairTimeline(P: RepairParams, sh: Shards, geo: SeamGeometry, start: number): RepairTimeline {
   let minRelease = Infinity;
   for (const f of sh.faces) if (isLoose(P, f)) minRelease = Math.min(minRelease, f.release);
   const floor = Number.isFinite(minRelease) ? Math.max(0.5, minRelease * 0.8) : 0;
-  const tl = { start: Math.max(start, floor), floor };
+  const timing = repairTiming(P);
+  const tl = { start: Math.max(start, floor), floor, ...timing };
   const landed = new Float64Array(sh.faces.length);
-  for (const f of sh.faces) landed[f.id] = isLoose(P, f) ? secondAt(P, tl, f.release) : 0;
+  for (const f of sh.faces) landed[f.id] = isLoose(P, f) ? secondAt(tl, f.release) : 0;
   // a lost piece's hole is ready for lacquer once every piece around it is home
   const lost = lostFaces(P, sh);
   const ready = new Float64Array(landed);
@@ -223,20 +241,27 @@ export function repairTimeline(P: RepairParams, sh: Shards, geo: SeamGeometry, s
   const latest = (faces: number[]) => Math.max(0, ...faces.map((f) => landed[f] ?? 0));
   const seamAt = Float64Array.from(geo.seams, (s) => latest(s.faces));
   const poolAt = Float64Array.from(geo.pools, (p) => latest(p.faces));
-  let end = 0;
-  geo.seams.forEach((s, i) => { end = Math.max(end, doneAt(P, seamAt[i]!, s.length)); });
-  for (const at of poolAt) end = Math.max(end, doneAt(P, at, FILL_RUN));
-  for (const id of lost) end = Math.max(end, doneAt(P, landed[id]!, FILL_RUN));
-  return { ...tl, landed, lost, seamAt, poolAt, end };
+  // The gold's speed: the slowest that still gets every last coat done by
+  // `gilded`. A run of L px touched at t needs L × runs / speed seconds,
+  // `runs` = the coats plus their pauses, counted in coat runs.
+  const coats = Math.max(1, Math.round(P.coats)), pause = Math.max(0, P.dryPause);
+  const runs = coats + (coats - 1) * pause;
+  let speed = 1;
+  const need = (at: number, length: number) => { speed = Math.max(speed, (length * runs) / Math.max(1e-3, timing.gilded - at)); };
+  geo.seams.forEach((s, i) => need(seamAt[i]!, s.length));
+  poolAt.forEach((at) => need(at, FILL_RUN));
+  for (const id of lost) need(landed[id]!, FILL_RUN);
+  return { ...tl, landed, lost, seamAt, poolAt, coats, pause, speed, end: timing.gilded };
 }
 
 /**
  * How far coat k (0-based) has run along something `length` px long that was
- * touched at `touchAt`: 0..1. The gold flows at a steady speed, so a long
- * seam takes longer than a short one, like water finding its way down.
+ * touched at `touchAt`: 0..1. The gold flows at one steady speed, so a long
+ * seam takes longer than a short one, like water finding its way down; each
+ * coat is followed by a pause in proportion to its run.
  */
-export function coatProgress(P: Pick<RepairParams, 'flowSpeed' | 'coatPause'>, touchAt: number, length: number, k: number, tau: number): number {
-  const t0 = touchAt + k * coatCycle(P, length);
-  const p = (tau - t0) / coatSeconds(P, length);
+export function coatProgress(tl: Pick<RepairTimeline, 'speed' | 'pause'>, touchAt: number, length: number, k: number, tau: number): number {
+  const run = Math.max(1e-3, length / tl.speed);
+  const p = (tau - touchAt - k * run * (1 + tl.pause)) / run;
   return p >= 1 - 1e-9 ? 1 : Math.max(0, p); // the timeline's end rounds a hair short
 }

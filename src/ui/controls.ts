@@ -32,6 +32,8 @@ export interface ControlsState {
   stats: Stats;
   media: { file: string };
   record: RecordSettings;
+  /** kintsugi mode's timing, spelled out: when each part starts and ends */
+  timing: { info: string };
 }
 
 export interface ControlsHandlers {
@@ -56,6 +58,8 @@ export interface ControlsHandlers {
   kintsugiMode(): void;
   /** the lacquer's timing or look changed */
   kintsugiLook(): void;
+  /** preview ↔ final length */
+  take(): void;
   /** start a recording, or cancel the one running */
   record(): void;
   /** a record setting changed: refresh the readout */
@@ -68,6 +72,7 @@ const fmtSpeed = (v: number) => {
   return x >= 1 ? `×${+x.toFixed(2)}` : `×1/${+(1 / x).toFixed(1)}`;
 };
 const int = (v: number) => v.toFixed(0);
+const pct = (v: number) => `${Math.round(v * 100)}%`;
 export const RECORD_TITLE = '⏺ Record replay  (v)';
 
 export function createControls(container: HTMLElement, P: Params, state: ControlsState, h: ControlsHandlers) {
@@ -100,6 +105,7 @@ export function createControls(container: HTMLElement, P: Params, state: Control
   }
   keys.designMode = { presets: false, effect: () => h.designMode() };
   keys.kintsugiMode = { presets: false, effect: () => h.kintsugiMode() };
+  keys.take = { presets: false, effect: () => h.take() };
   keys.playbackSpeed = { presets: false, effect: () => { syncSlowmo(); h.onPlaybackSpeed(); } };
 
   const ui = createPane({
@@ -158,10 +164,15 @@ export function createControls(container: HTMLElement, P: Params, state: Control
 
   // kintsugi mode: the repair's timing, then the lacquer's shape, then its gold
   const fKin = pane.addFolder({ title: 'Kintsugi', expanded: false });
-  fKin.addBinding(P, 'flySeconds', { min: 1, max: 40, step: 0.1, label: 'fly back (s)' });
+  // timing: how long the video is and how it splits; the read-out does the maths
+  fKin.addBinding(P, 'take', { label: 'play', options: { preview: 'preview', final: 'final' } });
+  fKin.addBinding(P, 'finalLength', { label: 'final length' });
+  fKin.addBinding(P, 'previewLength', { label: 'preview length' });
+  fKin.addBinding(P, 'reassemble', { min: 0.02, max: 0.95, step: 0.01, label: 'reassemble', format: pct });
+  fKin.addBinding(P, 'holdEnd', { min: 0, max: 0.5, step: 0.01, label: 'hold at end', format: pct });
+  fKin.addBinding(state.timing, 'info', { readonly: true, multiline: true, rows: 3, label: 'timing', interval: 250 });
   fKin.addBinding(P, 'coats', { min: 1, max: 12, step: 1, label: 'coats' });
-  fKin.addBinding(P, 'flowSpeed', { min: 20, max: 3000, step: 10, label: 'flow speed px/s' });
-  fKin.addBinding(P, 'coatPause', { min: 0, max: 10, step: 0.05, label: 'drying pause (s)' });
+  fKin.addBinding(P, 'dryPause', { min: 0, max: 3, step: 0.05, label: 'pause between coats' });
   fKin.addBinding(P, 'lacquerWidth', { min: 0.5, max: 40, step: 0.1, label: 'coat width' });
   fKin.addBinding(P, 'lacquerTaper', { min: 0, max: 2, step: 0.01, label: 'follow crack width' });
   fKin.addBinding(P, 'lacquerLumps', { min: 0, max: 1, step: 0.01, label: 'lumpiness' });

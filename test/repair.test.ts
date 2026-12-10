@@ -1,7 +1,8 @@
 // Kintsugi mode's timeline: pure, runs in Node.
 import { describe, expect, it } from 'vitest';
 import { buildShards, DEFAULTS, isReleased, mulberry32, simulate } from '../src/package';
-import { coatProgress, coatSeconds, FILL_RUN, repairTimeline, seamGeometry, simTimeAt } from '../src/sim/repair';
+import { coatProgress, FILL_RUN, repairTimeline, repairTiming, seamGeometry, simTimeAt } from '../src/sim/repair';
+import { clockSeconds, formatClock } from '../src/core/params';
 
 const W = 1920, H = 1080;
 const P = { ...DEFAULTS, kintsugiMode: true };
@@ -55,14 +56,14 @@ describe('seams', () => {
 
 describe('repair timeline', () => {
   it('plays the break backwards: from all pieces gone down to all pieces home', () => {
-    expect(simTimeAt(P, tl, 0)).toBeCloseTo(START);
+    expect(simTimeAt(tl, 0)).toBeCloseTo(START);
     let prev = Infinity;
-    for (let s = 0; s <= P.flySeconds; s += 0.25) {
-      const t = simTimeAt(P, tl, s);
+    for (let s = 0; s <= tl.reassembled; s += 0.25) {
+      const t = simTimeAt(tl, s);
       expect(t).toBeLessThanOrEqual(prev);
       prev = t;
     }
-    const home = simTimeAt(P, tl, P.flySeconds);
+    const home = simTimeAt(tl, tl.reassembled);
     for (const f of shards.faces) expect(isReleased(P, f, home)).toBe(false);
   });
 
@@ -72,8 +73,8 @@ describe('repair timeline', () => {
       if (!Number.isFinite(f.release)) { expect(tl.landed[f.id]).toBe(0); continue; }
       const s = tl.landed[f.id]!;
       expect(s).toBeGreaterThan(0);
-      expect(s).toBeLessThanOrEqual(P.flySeconds);
-      expect(simTimeAt(P, tl, s)).toBeCloseTo(f.release, 3);
+      expect(s).toBeLessThanOrEqual(tl.reassembled);
+      expect(simTimeAt(tl, s)).toBeCloseTo(f.release, 3);
     }
   });
 
@@ -85,26 +86,25 @@ describe('repair timeline', () => {
 
   it('ends when the last coat on the last seam is done', () => {
     for (let k = 0; k < P.coats; k++) {
-      geo.seams.forEach((s, i) => expect(coatProgress(P, tl.seamAt[i]!, s.length, k, tl.end)).toBe(1));
-      geo.pools.forEach((_, i) => expect(coatProgress(P, tl.poolAt[i]!, FILL_RUN, k, tl.end)).toBe(1));
+      geo.seams.forEach((s, i) => expect(coatProgress(tl, tl.seamAt[i]!, s.length, k, tl.end)).toBe(1));
+      geo.pools.forEach((_, i) => expect(coatProgress(tl, tl.poolAt[i]!, FILL_RUN, k, tl.end)).toBe(1));
     }
-    const unfinished = geo.seams.some((s, i) => coatProgress(P, tl.seamAt[i]!, s.length, P.coats - 1, tl.end - 0.05) < 1)
-      || geo.pools.some((_, i) => coatProgress(P, tl.poolAt[i]!, FILL_RUN, P.coats - 1, tl.end - 0.05) < 1);
+    const unfinished = geo.seams.some((s, i) => coatProgress(tl, tl.seamAt[i]!, s.length, tl.coats - 1, tl.end - 0.05) < 1)
+      || geo.pools.some((_, i) => coatProgress(tl, tl.poolAt[i]!, FILL_RUN, tl.coats - 1, tl.end - 0.05) < 1);
     expect(unfinished).toBe(true);
   });
 
   it('lays coats one after another, with the drying pause between them', () => {
-    const at = 2, len = 600, run = coatSeconds(P, len);
-    expect(run).toBeCloseTo(len / P.flowSpeed);
-    expect(coatProgress(P, at, len, 0, at)).toBe(0);
-    expect(coatProgress(P, at, len, 0, at + run / 2)).toBeCloseTo(0.5);
-    expect(coatProgress(P, at, len, 1, at + run + P.coatPause / 2)).toBe(0);
-    expect(coatProgress(P, at, len, 1, at + run + P.coatPause + run)).toBe(1);
+    const at = 2, len = 600, run = len / tl.speed;
+    expect(coatProgress(tl, at, len, 0, at)).toBe(0);
+    expect(coatProgress(tl, at, len, 0, at + run / 2)).toBeCloseTo(0.5);
+    expect(coatProgress(tl, at, len, 1, at + run + (run * tl.pause) / 2)).toBe(0);
+    expect(coatProgress(tl, at, len, 1, at + run * (1 + tl.pause) + run)).toBe(1);
   });
 
   it('runs the gold at one steady speed: a seam twice as long takes twice as long', () => {
-    expect(coatProgress(P, 0, 900, 0, 1)).toBeCloseTo(coatProgress(P, 0, 450, 0, 0.5));
-    expect(coatProgress(P, 0, 900, 0, 1) * 900).toBeCloseTo(P.flowSpeed);
+    expect(coatProgress(tl, 0, 900, 0, 1)).toBeCloseTo(coatProgress(tl, 0, 450, 0, 0.5));
+    expect(coatProgress(tl, 0, 1e6, 0, 1) * 1e6).toBeCloseTo(tl.speed);
   });
 
   it('loses the smallest pieces, and fills their holes once every piece around them is home', () => {
@@ -121,5 +121,53 @@ describe('repair timeline', () => {
     const anchored = repairTimeline({ ...P, anchorLargest: true }, shards, geo, START);
     const big = shards.faces.find((f) => f.largest)!;
     expect(anchored.landed[big.id]).toBe(0);
+  });
+});
+
+describe('timing', () => {
+  it('splits the set length: reassemble, then gold, then the hold', () => {
+    const t = repairTiming({ take: 'final', finalLength: '14:00', previewLength: '0:10', reassemble: 0.25, holdEnd: 0.1 });
+    expect(t).toEqual({ total: 840, reassembled: 210, gilded: 756 });
+    const p = repairTiming({ take: 'preview', finalLength: '14:00', previewLength: '0:10', reassemble: 0.25, holdEnd: 0.1 });
+    expect(p.total).toBe(10);
+    expect(p.reassembled / p.total).toBeCloseTo(t.reassembled / t.total);
+    expect(p.gilded / p.total).toBeCloseTo(t.gilded / t.total);
+  });
+
+  it('keeps a sliver of gold however the shares are set', () => {
+    const t = repairTiming({ take: 'preview', finalLength: '1:00', previewLength: '0:10', reassemble: 0.95, holdEnd: 0.9 });
+    expect(t.gilded).toBeGreaterThan(t.reassembled);
+    expect(t.gilded).toBeLessThanOrEqual(t.total);
+  });
+
+  it('lands the last coat exactly when the gold part ends, in a preview and in a 14-minute final', () => {
+    for (const take of ['preview', 'final'] as const) {
+      const Q = { ...P, take, finalLength: '14:00' };
+      const t = repairTimeline(Q, shards, geo, START);
+      const done = (at: number, len: number) => at + (len / t.speed) * (t.coats + (t.coats - 1) * t.pause);
+      const last = Math.max(...geo.seams.map((s, i) => done(t.seamAt[i]!, s.length)), ...[...t.poolAt].map((at) => done(at, FILL_RUN)));
+      expect(last).toBeCloseTo(t.end, 6);
+      expect(t.end).toBeCloseTo(t.gilded);
+    }
+  });
+});
+
+describe('lengths as typed', () => {
+  it('reads m:ss, h:mm:ss, plain seconds and units', () => {
+    expect(clockSeconds('14:00')).toBe(840);
+    expect(clockSeconds('0:10')).toBe(10);
+    expect(clockSeconds('1:02:03')).toBe(3723);
+    expect(clockSeconds('90')).toBe(90);
+    expect(clockSeconds('90s')).toBe(90);
+    expect(clockSeconds('2 min')).toBe(120);
+    expect(clockSeconds('1.5m')).toBe(90);
+    expect(clockSeconds('soon')).toBeNull();
+    expect(clockSeconds('0:00')).toBeNull();
+  });
+
+  it('writes m:ss', () => {
+    expect(formatClock(840)).toBe('14:00');
+    expect(formatClock(9.5)).toBe('0:09.5');
+    expect(formatClock(3723)).toBe('1:02:03');
   });
 });

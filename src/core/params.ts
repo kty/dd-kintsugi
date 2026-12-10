@@ -73,10 +73,15 @@ export const DEFAULTS = {
   // kintsugi mode: the break plays in reverse and gold lacquer seals each seam
   // as its two pieces meet, coat after coat (render/lacquer.ts, kintsugi/repair.ts)
   kintsugiMode: false,
-  flySeconds: 8, // how long the pieces take to fly back together
+  // timing: the whole video's length, and how it splits. The gold's speed is
+  // worked out so the last coat is done when the gold part ends.
+  take: 'preview' as 'preview' | 'final', // which length plays and records
+  finalLength: '1:00', // m:ss, the finished video
+  previewLength: '0:10', // m:ss, the same video squeezed short to judge it
+  reassemble: 0.4, // share of the length for the pieces coming back together
+  holdEnd: 0.1, // share of the length the finished piece just sits at the end
   coats: 5, // layers of lacquer laid on each seam
-  flowSpeed: 450, // how fast the gold runs along a seam (px per second)
-  coatPause: 0.6, // drying pause between coats
+  dryPause: 0.3, // pause between coats, × one coat's run (0 = wet on wet)
   lacquerWidth: 4.5, // width of one coat's stroke (px)
   lacquerLumps: 0.25, // uneven width along the seam
   lacquerFlow: 6, // how far the lacquer runs and smooths over the detail (px)
@@ -105,11 +110,11 @@ export type ParamKey = keyof Params;
 export const LOOK_KEYS = new Set<ParamKey>([
   'lineWidth', 'widthFalloff', 'taper', 'widthNoise', 'minWidth', 'junctionBlob', 'showLines', 'lineColor',
 ]);
-export const PLAYBACK_KEYS = new Set<ParamKey>(['playbackSpeed', 'autoLoop', 'holdSeconds', 'replayOnEdit', 'designMode', 'kintsugiMode']);
+export const PLAYBACK_KEYS = new Set<ParamKey>(['playbackSpeed', 'autoLoop', 'holdSeconds', 'replayOnEdit', 'designMode', 'kintsugiMode', 'take']);
 
 /** Kintsugi mode's timing and the lacquer's look: replay the repair, no re-simulating. */
 export const KINTSUGI_KEYS = new Set<ParamKey>([
-  'flySeconds', 'coats', 'flowSpeed', 'coatPause', 'lacquerWidth', 'lacquerLumps', 'lacquerFlow', 'lacquerEdge',
+  'finalLength', 'previewLength', 'reassemble', 'holdEnd', 'coats', 'dryPause', 'lacquerWidth', 'lacquerLumps', 'lacquerFlow', 'lacquerEdge',
   'lacquerTaper', 'lacquerPools', 'lacquerGrain', 'lostPieces', 'lacquerColor', 'lacquerShine', 'lacquerGloss', 'lacquerRelief', 'lacquerLight', 'crackFade',
 ]);
 
@@ -128,10 +133,43 @@ export const CANVAS_MAX = 8192;
 export const clampCanvasDim = (v: number) => Math.max(CANVAS_MIN, Math.min(CANVAS_MAX, Math.round(+v || 0)));
 
 const COLOR_KEYS = new Set<ParamKey>(['lineColor', 'lacquerColor', 'lacquerShine']);
+const CLOCK_KEYS = new Set<ParamKey>(['finalLength', 'previewLength']);
+
+/**
+ * A length as people type it, in seconds: "14:00", "1:02:03", "90", "90s",
+ * "2 min", "1.5m". Null if it isn't one.
+ */
+export function clockSeconds(v: string | number): number | null {
+  if (typeof v === 'number') return Number.isFinite(v) && v > 0 ? v : null;
+  const t = v.trim().toLowerCase();
+  let s: number;
+  if (/^\d+(\.\d+)?(:\d{1,2}(\.\d+)?){1,2}$/.test(t)) s = t.split(':').reduce((acc, part) => acc * 60 + Number(part), 0);
+  else {
+    const m = /^(\d+(?:\.\d+)?)\s*(h|hours?|m|mins?|minutes?|s|secs?|seconds?)?$/.exec(t);
+    if (!m) return null;
+    const unit = m[2]?.[0];
+    s = Number(m[1]) * (unit === 'h' ? 3600 : unit === 'm' ? 60 : 1);
+  }
+  return s > 0 && Number.isFinite(s) ? s : null;
+}
+
+/** Seconds as m:ss (h:mm:ss past an hour), tenths kept when there are any. */
+export function formatClock(seconds: number): string {
+  const tenths = Math.round(seconds * 10);
+  const whole = Math.floor(tenths / 10), frac = tenths % 10;
+  const h = Math.floor(whole / 3600), m = Math.floor((whole % 3600) / 60), sec = whole % 60;
+  const ss = String(sec).padStart(2, '0') + (frac ? `.${frac}` : '');
+  return h ? `${h}:${String(m).padStart(2, '0')}:${ss}` : `${m}:${ss}`;
+}
 
 /** A pasted value as the param's own kind, or undefined if it can't be one. */
 function asParamValue(k: ParamKey, v: unknown): unknown {
   if (k === 'mediaFit') return v === 'contain' || v === 'cover' ? v : undefined;
+  if (k === 'take') return v === 'preview' || v === 'final' ? v : undefined;
+  if (CLOCK_KEYS.has(k)) {
+    const s = typeof v === 'number' || typeof v === 'string' ? clockSeconds(v) : null;
+    return s === null ? undefined : formatClock(s);
+  }
   if (COLOR_KEYS.has(k)) {
     const m = typeof v === 'string' && /^\s*#?([0-9a-f]{6}|[0-9a-f]{3})\s*$/i.exec(v);
     if (!m) return undefined;
@@ -154,7 +192,7 @@ function asParamValue(k: ParamKey, v: unknown): unknown {
 }
 
 /** Params that no longer exist: ignored in older "Copy params" text. */
-const REMOVED_KEYS = new Set(['driftTime', 'coatSeconds']);
+const REMOVED_KEYS = new Set(['driftTime', 'coatSeconds', 'flySeconds', 'flowSpeed', 'coatPause']);
 
 /** JSON as people paste it: maybe in a code block, with comments, trailing commas or bare keys. */
 function looseJson(text: string): unknown {
