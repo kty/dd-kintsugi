@@ -512,6 +512,16 @@ window.addEventListener('paste', (e) => {
   ui.notify(params ? 'Params pasted' : 'Clipboard is not valid params', 'info');
 });
 
+// A phone has no "h" key: the panel button hides or brings back the panel by
+// touch. Its label follows the panel, however it was hidden.
+const pane = $('pane');
+const panelToggle = $<HTMLButtonElement>('panel-toggle');
+const syncToggle = () => { panelToggle.textContent = pane.classList.contains('hidden') ? 'Show panel' : 'Hide panel'; };
+panelToggle.addEventListener('pointerdown', (e) => e.stopPropagation()); // not a new impact point
+panelToggle.addEventListener('click', () => pane.classList.toggle('hidden'));
+new MutationObserver(syncToggle).observe(pane, { attributes: true, attributeFilter: ['class'] });
+syncToggle();
+
 // the stage changes size with the window and when the panel is hidden (h):
 // that only changes how the canvas is displayed, not the simulation
 new ResizeObserver(refit).observe(stage);

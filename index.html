@@ -5,11 +5,11 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Kintsugi Crack Sim</title>
   </head>
-  <body class="flex h-full overflow-hidden">
+  <body class="flex h-full overflow-hidden max-[700px]:flex-col">
     <!-- stage: the canvas is fitted inside it, minus the canvas padding; clicks in the padding snap to the canvas edge -->
     <main id="stage" class="relative grid min-w-0 flex-1 cursor-crosshair place-items-center overflow-hidden">
       <canvas id="c" class="[grid-area:1/1] block bg-black"></canvas>
-      <div id="hint" class="pointer-events-none absolute bottom-0.5 left-2 font-mono text-[11px]/[1.4] text-neutral-500">
+      <div id="hint" class="pointer-events-none absolute bottom-0.5 left-2 font-mono text-[11px]/[1.4] text-neutral-500 max-[700px]:hidden">
         click: new impact point · space: replay · r: new seed · v: record video · ⌘Z: undo · h: hide panel · drop image/video: porcelain
       </div>
       <div
@@ -24,8 +24,21 @@
         class="pointer-events-none absolute inset-0 hidden place-items-center bg-black/80 font-mono text-[13px] text-neutral-300 data-on:grid"
       ></div>
     </main>
-    <!-- docked control panel; `h` toggles the `hidden` class on it -->
-    <aside id="pane" class="h-full w-[300px] shrink-0 overflow-y-auto border-l border-black bg-[#28292e]"></aside>
+    <!-- docked control panel; `h` (or the button below) toggles the `hidden`
+         class on it. A phone has no room beside the picture: the panel goes
+         under it, across the whole width, held to under half the screen. -->
+    <aside
+      id="pane"
+      class="h-full w-[300px] shrink-0 overflow-y-auto border-l border-black bg-[#28292e] max-[700px]:h-auto max-[700px]:max-h-[45dvh] max-[700px]:w-full max-[700px]:border-t max-[700px]:border-l-0 max-[700px]:pb-14"
+    ></aside>
+    <!-- a phone has no "h" key: this hides or brings back the panel by touch -->
+    <button
+      id="panel-toggle"
+      type="button"
+      class="fixed bottom-2 left-2 z-50 hidden rounded bg-black/60 px-3 py-2 font-mono text-xs text-white max-[700px]:block"
+    >
+      Hide panel
+    </button>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
