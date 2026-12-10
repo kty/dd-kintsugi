@@ -17,6 +17,6 @@ export {
 // How thick a crack's line is along its length, and its junction pools: what
 // this app's renderers stroke with, for apps that paint the lines themselves.
 export { junctionRadius, resetWidths, widthAt, type WidthParams } from './render/width';
-export { DEFAULTS, DRIFT_KEYS, LOOK_KEYS, parseParams, presetPatch, type ParamKey, type Params } from './core/params';
+export { DEFAULTS, DRIFT_KEYS, LOOK_KEYS, parseParams, pasteNote, presetPatch, readParams, type ParamKey, type Params } from './core/params';
 export { PRESETS, surpriseValues } from './core/presets';
 export { mulberry32, type Rng } from './core/random';

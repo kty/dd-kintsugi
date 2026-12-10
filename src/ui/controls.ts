@@ -6,6 +6,7 @@ import { createPane, type KeysConfig } from '@kty/tweakpane-plus';
 import { CANVAS_KEYS, CANVAS_MAX, CANVAS_MIN, DEFAULTS, DRIFT_KEYS, KINTSUGI_KEYS, LOOK_KEYS, PANE_ID, PLAYBACK_KEYS, SCENE_3D_KEYS, type ParamKey, type Params } from '@/core/params';
 import type { Quality } from '@/lib/recorder';
 import { addDriftMotion, addDriftTurn, addShapeFolders, presetRecipes } from './simPanel';
+import { APP_DEFAULTS } from '@/core/presets';
 import { attachTips } from './tips';
 
 // Readouts live outside the params object: everything in params is saved,
@@ -107,7 +108,7 @@ export function createControls(container: HTMLElement, P: Params, state: Control
     title: 'Kintsugi crack sim',
     keyboard: { hideMode: 'class', hideClass: 'hidden' }, // h collapses the docked sidebar
     params: P,
-    defaults: DEFAULTS,
+    defaults: APP_DEFAULTS,
     keys,
     presets: presetRecipes(),
     appendPanels: false,
@@ -159,7 +160,7 @@ export function createControls(container: HTMLElement, P: Params, state: Control
   const fKin = pane.addFolder({ title: 'Kintsugi', expanded: false });
   fKin.addBinding(P, 'flySeconds', { min: 1, max: 40, step: 0.1, label: 'fly back (s)' });
   fKin.addBinding(P, 'coats', { min: 1, max: 12, step: 1, label: 'coats' });
-  fKin.addBinding(P, 'coatSeconds', { min: 0.1, max: 10, step: 0.05, label: 'coat time (s)' });
+  fKin.addBinding(P, 'flowSpeed', { min: 20, max: 3000, step: 10, label: 'flow speed px/s' });
   fKin.addBinding(P, 'coatPause', { min: 0, max: 10, step: 0.05, label: 'drying pause (s)' });
   fKin.addBinding(P, 'lacquerWidth', { min: 0.5, max: 40, step: 0.1, label: 'coat width' });
   fKin.addBinding(P, 'lacquerTaper', { min: 0, max: 2, step: 0.01, label: 'follow crack width' });

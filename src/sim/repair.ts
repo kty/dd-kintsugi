@@ -11,7 +11,7 @@ import { noise1 } from '../core/random';
 import type { Face, Shards } from './shards';
 import type { Crack, Sim } from './types';
 
-export type RepairParams = Pick<Params, 'flySeconds' | 'coats' | 'coatSeconds' | 'coatPause' | 'anchorLargest' | 'lostPieces'>;
+export type RepairParams = Pick<Params, 'flySeconds' | 'coats' | 'flowSpeed' | 'coatPause' | 'anchorLargest' | 'lostPieces'>;
 
 /**
  * One seam: every crack edge between the same two pieces (or, for a hairline
@@ -22,8 +22,14 @@ export interface Seam {
   faces: [number, number];
   /** pieces as x0, y0, x1, y1 (canvas px), in brush order */
   pts: Float32Array;
-  /** arc length at the start of each piece, and the total at the end */
+  /**
+   * How far the gold has to run to reach the start of each piece. A seam can
+   * be made of several unbroken runs (stretches of different cracks); the
+   * gold flows down all of them at once, each from its own start, so `at`
+   * counts from the start of the piece's run.
+   */
   at: Float32Array;
+  /** the longest run: how far the gold flows before the seam is covered */
   length: number;
   /** smooth noise in [-1, 1] per piece: where the coat runs thicker or thinner */
   lump: Float32Array;
@@ -67,23 +73,25 @@ export function seamGeometry(sim: Pick<Sim, 'junctions'>, sh: Shards): SeamGeome
     const arc = (e: Shards['edges'][number]) => e.seg.sA + (e.seg.sB - e.seg.sA) * Math.min(e.u0, e.u1);
     list.sort((p, q) => p.seg.c.id - q.seg.c.id || arc(p) - arc(q));
     const n = list.length;
-    const pts = new Float32Array(n * 4), at = new Float32Array(n + 1), lump = new Float32Array(n);
+    const pts = new Float32Array(n * 4), at = new Float32Array(n), lump = new Float32Array(n);
     const crack: Crack[] = [], arcs = new Float32Array(n);
-    let s = 0;
+    let s = 0, longest = 0;
     list.forEach((e, i) => {
       // pieces of a crack run from its birth outward: keep that direction
       const fwd = e.u0 <= e.u1;
       const p = fwd ? e.a : e.b, q = fwd ? e.b : e.a;
       pts.set([p.x, p.y, q.x, q.y], i * 4);
+      // a piece that doesn't carry on from the one before starts a new run
+      if (i > 0 && Math.hypot(p.x - pts[i * 4 - 2]!, p.y - pts[i * 4 - 1]!) > 0.01) s = 0;
       at[i] = s;
       s += Math.hypot(q.x - p.x, q.y - p.y);
+      longest = Math.max(longest, s);
       lump[i] = noise1(e.seg.c.widthOff + arc(e) / 110, 5151);
       crack.push(e.seg.c);
       arcs[i] = arc(e);
     });
-    at[n] = s;
     const [a, b] = key.split(',').map(Number) as [number, number];
-    seams.push({ faces: [a, b], pts, at, length: s, lump, crack, arc: arcs });
+    seams.push({ faces: [a, b], pts, at, length: longest, lump, crack, arc: arcs });
   }
 
   // the crack network as a graph, to walk the arms out of each junction
@@ -178,8 +186,21 @@ function secondAt(P: Pick<RepairParams, 'flySeconds'>, tl: Pick<RepairTimeline, 
   return F * Math.min(1, Math.log(tl.start / Math.max(tl.floor, t)) / Math.log(tl.start / tl.floor));
 }
 
-/** One coat's cycle: the brush run plus the drying pause. */
-const coatCycle = (P: Pick<RepairParams, 'coatSeconds' | 'coatPause'>) => Math.max(0.01, P.coatSeconds) + Math.max(0, P.coatPause);
+/**
+ * How far (px) the gold runs to fill a junction's web or a lost chip: they
+ * take as long as a seam of this length.
+ */
+export const FILL_RUN = 120;
+
+/** How long one coat takes to run `length` px of seam, at the flow speed. */
+export const coatSeconds = (P: Pick<RepairParams, 'flowSpeed'>, length: number) => Math.max(0.05, length / Math.max(1, P.flowSpeed));
+
+/** One coat's cycle on a run of `length` px: the gold flowing down it, then the drying pause. */
+const coatCycle = (P: Pick<RepairParams, 'flowSpeed' | 'coatPause'>, length: number) => coatSeconds(P, length) + Math.max(0, P.coatPause);
+
+/** When the last coat on something touched at `at`, `length` px long, is done. */
+const doneAt = (P: RepairParams, at: number, length: number) =>
+  at + (Math.max(1, Math.round(P.coats)) - 1) * coatCycle(P, length) + coatSeconds(P, length);
 
 /** `start` = sim time the pieces have all gone (the forward replay's end). */
 export function repairTimeline(P: RepairParams, sh: Shards, geo: SeamGeometry, start: number): RepairTimeline {
@@ -202,15 +223,20 @@ export function repairTimeline(P: RepairParams, sh: Shards, geo: SeamGeometry, s
   const latest = (faces: number[]) => Math.max(0, ...faces.map((f) => landed[f] ?? 0));
   const seamAt = Float64Array.from(geo.seams, (s) => latest(s.faces));
   const poolAt = Float64Array.from(geo.pools, (p) => latest(p.faces));
-  const lastTouch = Math.max(0, ...seamAt, ...poolAt);
-  const coats = Math.max(1, Math.round(P.coats));
-  const end = lastTouch + (coats - 1) * coatCycle(P) + Math.max(0.01, P.coatSeconds);
+  let end = 0;
+  geo.seams.forEach((s, i) => { end = Math.max(end, doneAt(P, seamAt[i]!, s.length)); });
+  for (const at of poolAt) end = Math.max(end, doneAt(P, at, FILL_RUN));
+  for (const id of lost) end = Math.max(end, doneAt(P, landed[id]!, FILL_RUN));
   return { ...tl, landed, lost, seamAt, poolAt, end };
 }
 
-/** How far coat k (0-based) has run along a seam that was touched at `touchAt`: 0..1. */
-export function coatProgress(P: Pick<RepairParams, 'coatSeconds' | 'coatPause'>, touchAt: number, k: number, tau: number): number {
-  const t0 = touchAt + k * coatCycle(P);
-  const p = (tau - t0) / Math.max(0.01, P.coatSeconds);
+/**
+ * How far coat k (0-based) has run along something `length` px long that was
+ * touched at `touchAt`: 0..1. The gold flows at a steady speed, so a long
+ * seam takes longer than a short one, like water finding its way down.
+ */
+export function coatProgress(P: Pick<RepairParams, 'flowSpeed' | 'coatPause'>, touchAt: number, length: number, k: number, tau: number): number {
+  const t0 = touchAt + k * coatCycle(P, length);
+  const p = (tau - t0) / coatSeconds(P, length);
   return p >= 1 - 1e-9 ? 1 : Math.max(0, p); // the timeline's end rounds a hair short
 }

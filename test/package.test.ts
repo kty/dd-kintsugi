@@ -2,9 +2,10 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import {
-  buildShards, DEFAULTS, driftPose, isReleased, mulberry32, parseParams, PRESETS,
+  buildShards, DEFAULTS, driftPose, isReleased, mulberry32, parseParams, pasteNote, PRESETS, readParams,
   shardPose3D, simplePolygons, simulate, tumbleOf, type Face, type Params,
 } from '../src/package';
+import { APP_DEFAULTS } from '../src/core/presets';
 
 const W = 1920, H = 1080;
 const bounds = { x0: 0, y0: 0, x1: W, y1: H };
@@ -32,6 +33,25 @@ describe('package entry', () => {
     expect(Object.keys(PRESETS).length).toBeGreaterThan(0);
     expect(parseParams(JSON.stringify(DEFAULTS))).toEqual(DEFAULTS);
     expect(parseParams('{"nope":1}')).toBeNull();
+    expect(parseParams('not params')).toBeNull();
+  });
+
+  it('keeps every preset to known params', () => {
+    for (const preset of Object.values(PRESETS)) expect(readParams(JSON.stringify(preset))?.ignored ?? []).toEqual([]);
+    expect(Object.keys(APP_DEFAULTS).sort()).toEqual(Object.keys(DEFAULTS).sort());
+  });
+
+  it('pastes forgivingly: unknown keys and bad values are skipped, the rest kept', () => {
+    const read = readParams(JSON.stringify({ seed: 7, fromTheFuture: 3, cracks: 'lots', coatSeconds: 1.2 }));
+    expect(read).toEqual({ params: { seed: 7 }, ignored: ['fromTheFuture', 'cracks'] });
+    expect(pasteNote(read)).toBe('Params pasted; skipped fromTheFuture, cracks');
+    expect(pasteNote(null)).toBe('No params found in the clipboard');
+  });
+
+  it('reads params as people paste them', () => {
+    const messy = "```json\n{\n  seed: '42', // my favourite\n  \"stopOnHit\": \"false\",\n  lineColor: 'ABC',\n  /* old */ cracks: 4,\n}\n```";
+    expect(parseParams(messy)).toEqual({ seed: 42, stopOnHit: false, lineColor: '#aabbcc', cracks: 4 });
+    expect(parseParams(JSON.stringify({ name: 'Shinsei', params: { seed: 9, spin: 2 } }))).toEqual({ seed: 9, spin: 2 });
   });
 });
 

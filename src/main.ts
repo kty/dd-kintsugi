@@ -1,7 +1,7 @@
 import './style.css';
 import { isTyping } from '@kty/tweakpane-plus';
-import { clampCanvasDim, DEFAULTS, FROZEN_DRIFT, initialParams, parseParams, type ParamKey, type Params } from '@/core/params';
-import { PRESETS, surpriseValues } from '@/core/presets';
+import { clampCanvasDim, DEFAULTS, FROZEN_DRIFT, initialParams, pasteNote, readParams, type ParamKey, type Params } from '@/core/params';
+import { APP_DEFAULTS, PRESETS, surpriseValues } from '@/core/presets';
 import { mulberry32 } from '@/core/random';
 import { Porcelain } from '@/media';
 import { LineRenderer } from '@/render/lines';
@@ -25,7 +25,7 @@ const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getEleme
 
 // The live params object. tweakpane-plus restores the saved session into it,
 // saves it, and writes every change (sliders, undo, presets, ui.set) into it.
-const P = initialParams();
+const P = initialParams(APP_DEFAULTS);
 
 const stage = $('stage');
 const canvas = $<HTMLCanvasElement>('c');
@@ -505,11 +505,11 @@ window.addEventListener('paste', (e) => {
   }
   if (isTyping(e.target)) return; // text fields paste as usual
   const text = e.clipboardData?.getData('text/plain').trim() ?? '';
-  if (!text.startsWith('{')) return;
+  if (!text.includes('{')) return;
   e.preventDefault();
-  const params = parseParams(text);
-  if (params) setAndReplay(params, 'Paste params');
-  ui.notify(params ? 'Params pasted' : 'Clipboard is not valid params', 'info');
+  const read = readParams(text);
+  if (read) setAndReplay(read.params, 'Paste params');
+  ui.notify(pasteNote(read), 'info');
 });
 
 // A phone has no "h" key: the panel button hides or brings back the panel by

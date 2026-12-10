@@ -1,4 +1,4 @@
-import type { Params } from './params';
+import { DEFAULTS, type Params } from './params';
 
 // shared base for the Starburst family
 const STARBURST: Partial<Params> = {
@@ -11,8 +11,35 @@ const STARBURST: Partial<Params> = {
   lineWidth: 4.45, widthFalloff: 0.7, taper: 0.74, widthNoise: 0.49, minWidth: 0.4, junctionBlob: 0.9,
 };
 
+// Tomoki's "Lumpy 6" (2026-12-10): few long, lumpy cracks sealed with one
+// thick coat of muted gold. The demo page starts here (APP_DEFAULTS).
+const LUMPY_6: Partial<Params> = {
+  seed: 70651, originX: 0.18, originY: 0.542,
+  cracks: 3, spread: 360, direction: 34, angleJitter: 68,
+  maxLength: 3010, lengthFalloff: 0.65, speed: 11, speedFalloff: 0.7,
+  maxDepth: 1, maxCracks: 12, branchChance: 0.2, branchAngle: 153, branchAngleJitter: 5,
+  forkSymmetry: 1, minBranchSpacing: 165, stopOnHit: true,
+  stepSize: 27.5, wander: 90, wanderWavelength: 680, jitter: 18.5, curl: 0, curlVariance: 25, radialPull: 0.45,
+  lineWidth: 0.95, widthFalloff: 0.81, taper: 1, widthNoise: 0, minWidth: 4, junctionBlob: 1.75,
+  showLines: true, lineColor: '#796947',
+  driftSpeed: 0, driftSpread: 23, impactFalloff: 0, spin: 4, tumble: 1.3, depthDrift: 0.3, driftEase: 60, gravity: 0.017,
+  anchorLargest: false, shardEdges: true, render3d: true, thickness: 20,
+  flySeconds: 16.3, coats: 1, coatPause: 0.6,
+  lacquerWidth: 6.1, lacquerLumps: 0.52, lacquerFlow: 6, lacquerEdge: 0.25, lacquerTaper: 0.13, lacquerPools: 4.1,
+  lacquerGrain: 0.35, lostPieces: 2220, lacquerColor: '#ab8b42', lacquerShine: '#d1ca88', lacquerGloss: 2,
+  lacquerRelief: 0.26, lacquerLight: 117, crackFade: 0,
+};
+
+/** The demo page's own starting point (and what "Reset all" goes back to): Lumpy 6, in kintsugi mode. */
+export const APP_DEFAULTS: Params = {
+  ...DEFAULTS, ...LUMPY_6,
+  canvasWidth: 1920, canvasHeight: 1080, canvasPadding: 20, mediaFit: 'cover', mediaScale: 1.43,
+  kintsugiMode: true, playbackSpeed: 0.25, autoLoop: false, holdSeconds: 2, replayOnEdit: false,
+};
+
 export const PRESETS: Record<string, Partial<Params>> = {
   Default: {},
+  'Lumpy 6': LUMPY_6,
   'Single line': {
     cracks: 2, spread: 360, angleJitter: 12, branchChance: 0, maxLength: 3000, speed: 8,
     wander: 22, wanderWavelength: 260, jitter: 16, stepSize: 2.5, curlVariance: 4,

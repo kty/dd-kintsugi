@@ -1,7 +1,7 @@
 // Kintsugi mode's timeline: pure, runs in Node.
 import { describe, expect, it } from 'vitest';
 import { buildShards, DEFAULTS, isReleased, mulberry32, simulate } from '../src/package';
-import { coatProgress, repairTimeline, seamGeometry, simTimeAt } from '../src/sim/repair';
+import { coatProgress, coatSeconds, FILL_RUN, repairTimeline, seamGeometry, simTimeAt } from '../src/sim/repair';
 
 const W = 1920, H = 1080;
 const P = { ...DEFAULTS, kintsugiMode: true };
@@ -21,11 +21,21 @@ describe('seams', () => {
     expect(pairs.size).toBe(geo.seams.length);
   });
 
-  it('measure their length piece by piece', () => {
+  it('measure each unbroken run piece by piece, from its own start', () => {
     for (const s of geo.seams) {
       expect(s.at[0]).toBe(0);
-      expect(s.at[s.lump.length]).toBeCloseTo(s.length, 2);
-      for (let i = 0; i < s.lump.length; i++) expect(Math.abs(s.lump[i]!)).toBeLessThanOrEqual(1);
+      let longest = 0;
+      for (let i = 0; i < s.lump.length; i++) {
+        const o = i * 4, len = Math.hypot(s.pts[o + 2]! - s.pts[o]!, s.pts[o + 3]! - s.pts[o + 1]!);
+        if (i > 0) {
+          const joined = Math.hypot(s.pts[o]! - s.pts[o - 2]!, s.pts[o + 1]! - s.pts[o - 1]!) <= 0.01;
+          const prevEnd = s.at[i - 1]! + Math.hypot(s.pts[o - 2]! - s.pts[o - 4]!, s.pts[o - 1]! - s.pts[o - 3]!);
+          expect(s.at[i]).toBeCloseTo(joined ? prevEnd : 0, 2);
+        }
+        longest = Math.max(longest, s.at[i]! + len);
+        expect(Math.abs(s.lump[i]!)).toBeLessThanOrEqual(1);
+      }
+      expect(s.length).toBeCloseTo(longest, 2);
     }
   });
 
@@ -75,19 +85,26 @@ describe('repair timeline', () => {
 
   it('ends when the last coat on the last seam is done', () => {
     for (let k = 0; k < P.coats; k++) {
-      geo.seams.forEach((_, i) => expect(coatProgress(P, tl.seamAt[i]!, k, tl.end)).toBe(1));
-      geo.pools.forEach((_, i) => expect(coatProgress(P, tl.poolAt[i]!, k, tl.end)).toBe(1));
+      geo.seams.forEach((s, i) => expect(coatProgress(P, tl.seamAt[i]!, s.length, k, tl.end)).toBe(1));
+      geo.pools.forEach((_, i) => expect(coatProgress(P, tl.poolAt[i]!, FILL_RUN, k, tl.end)).toBe(1));
     }
-    const last = Math.max(...tl.seamAt);
-    expect(coatProgress(P, last, P.coats - 1, tl.end - 0.05)).toBeLessThan(1);
+    const unfinished = geo.seams.some((s, i) => coatProgress(P, tl.seamAt[i]!, s.length, P.coats - 1, tl.end - 0.05) < 1)
+      || geo.pools.some((_, i) => coatProgress(P, tl.poolAt[i]!, FILL_RUN, P.coats - 1, tl.end - 0.05) < 1);
+    expect(unfinished).toBe(true);
   });
 
   it('lays coats one after another, with the drying pause between them', () => {
-    const at = 2;
-    expect(coatProgress(P, at, 0, at)).toBe(0);
-    expect(coatProgress(P, at, 0, at + P.coatSeconds / 2)).toBeCloseTo(0.5);
-    expect(coatProgress(P, at, 1, at + P.coatSeconds + P.coatPause / 2)).toBe(0);
-    expect(coatProgress(P, at, 1, at + P.coatSeconds + P.coatPause + P.coatSeconds)).toBe(1);
+    const at = 2, len = 600, run = coatSeconds(P, len);
+    expect(run).toBeCloseTo(len / P.flowSpeed);
+    expect(coatProgress(P, at, len, 0, at)).toBe(0);
+    expect(coatProgress(P, at, len, 0, at + run / 2)).toBeCloseTo(0.5);
+    expect(coatProgress(P, at, len, 1, at + run + P.coatPause / 2)).toBe(0);
+    expect(coatProgress(P, at, len, 1, at + run + P.coatPause + run)).toBe(1);
+  });
+
+  it('runs the gold at one steady speed: a seam twice as long takes twice as long', () => {
+    expect(coatProgress(P, 0, 900, 0, 1)).toBeCloseTo(coatProgress(P, 0, 450, 0, 0.5));
+    expect(coatProgress(P, 0, 900, 0, 1) * 900).toBeCloseTo(P.flowSpeed);
   });
 
   it('loses the smallest pieces, and fills their holes once every piece around them is home', () => {

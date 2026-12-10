@@ -75,7 +75,7 @@ export const DEFAULTS = {
   kintsugiMode: false,
   flySeconds: 8, // how long the pieces take to fly back together
   coats: 5, // layers of lacquer laid on each seam
-  coatSeconds: 1.2, // one coat: the brush running along a seam
+  flowSpeed: 450, // how fast the gold runs along a seam (px per second)
   coatPause: 0.6, // drying pause between coats
   lacquerWidth: 4.5, // width of one coat's stroke (px)
   lacquerLumps: 0.25, // uneven width along the seam
@@ -109,7 +109,7 @@ export const PLAYBACK_KEYS = new Set<ParamKey>(['playbackSpeed', 'autoLoop', 'ho
 
 /** Kintsugi mode's timing and the lacquer's look: replay the repair, no re-simulating. */
 export const KINTSUGI_KEYS = new Set<ParamKey>([
-  'flySeconds', 'coats', 'coatSeconds', 'coatPause', 'lacquerWidth', 'lacquerLumps', 'lacquerFlow', 'lacquerEdge',
+  'flySeconds', 'coats', 'flowSpeed', 'coatPause', 'lacquerWidth', 'lacquerLumps', 'lacquerFlow', 'lacquerEdge',
   'lacquerTaper', 'lacquerPools', 'lacquerGrain', 'lostPieces', 'lacquerColor', 'lacquerShine', 'lacquerGloss', 'lacquerRelief', 'lacquerLight', 'crackFade',
 ]);
 
@@ -127,26 +127,96 @@ export const CANVAS_MIN = 64;
 export const CANVAS_MAX = 8192;
 export const clampCanvasDim = (v: number) => Math.max(CANVAS_MIN, Math.min(CANVAS_MAX, Math.round(+v || 0)));
 
-const isParamValue = (k: ParamKey, v: unknown): boolean => {
-  if (k === 'mediaFit') return v === 'contain' || v === 'cover';
-  if (k === 'lineColor' || k === 'lacquerColor' || k === 'lacquerShine') return typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v);
-  return typeof v === typeof DEFAULTS[k] && (typeof v !== 'number' || Number.isFinite(v));
-};
+const COLOR_KEYS = new Set<ParamKey>(['lineColor', 'lacquerColor', 'lacquerShine']);
+
+/** A pasted value as the param's own kind, or undefined if it can't be one. */
+function asParamValue(k: ParamKey, v: unknown): unknown {
+  if (k === 'mediaFit') return v === 'contain' || v === 'cover' ? v : undefined;
+  if (COLOR_KEYS.has(k)) {
+    const m = typeof v === 'string' && /^\s*#?([0-9a-f]{6}|[0-9a-f]{3})\s*$/i.exec(v);
+    if (!m) return undefined;
+    const hex = m[1]!.length === 3 ? [...m[1]!].map((c) => c + c).join('') : m[1]!;
+    return `#${hex.toLowerCase()}`;
+  }
+  switch (typeof DEFAULTS[k]) {
+    case 'number': {
+      const n = typeof v === 'number' ? v : typeof v === 'string' && v.trim() !== '' ? Number(v) : NaN;
+      return Number.isFinite(n) ? n : undefined;
+    }
+    case 'boolean':
+      if (typeof v === 'boolean') return v;
+      if (v === 'true' || v === 1) return true;
+      if (v === 'false' || v === 0) return false;
+      return undefined;
+    default:
+      return typeof v === typeof DEFAULTS[k] ? v : undefined;
+  }
+}
 
 /** Params that no longer exist: ignored in older "Copy params" text. */
-const REMOVED_KEYS = new Set(['driftTime']);
+const REMOVED_KEYS = new Set(['driftTime', 'coatSeconds']);
+
+/** JSON as people paste it: maybe in a code block, with comments, trailing commas or bare keys. */
+function looseJson(text: string): unknown {
+  const from = text.indexOf('{'), to = text.lastIndexOf('}');
+  if (from < 0 || to < from) return undefined;
+  const body = text.slice(from, to + 1);
+  try { return JSON.parse(body); } catch {}
+  const tidy = body
+    .replace(/\/\*[\s\S]*?\*\//g, '') // /* comments */
+    .replace(/(^|[^:"'])\/\/.*$/gm, '$1') // // comments (not inside a URL)
+    .replace(/[“”]/g, '"') // curly quotes
+    .replace(/'([^'\n]*)'/g, (_, t: string) => JSON.stringify(t)) // 'single quotes'
+    .replace(/([{,]\s*)([A-Za-z_$][\w$]*)\s*:/g, '$1"$2":') // bare keys
+    .replace(/,\s*([}\]])/g, '$1'); // trailing commas
+  try { return JSON.parse(tidy); } catch { return undefined; }
+}
+
+const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
+const knownCount = (o: Record<string, unknown>) => Object.keys(o).filter((k) => Object.hasOwn(DEFAULTS, k)).length;
+
+/** The object in the paste that holds the params: the top level, or one nested in it (a saved preset, say). */
+function paramsObject(json: unknown, depth = 0): Record<string, unknown> | null {
+  if (!isRecord(json)) return null;
+  let best: Record<string, unknown> | null = knownCount(json) > 0 ? json : null;
+  if (depth < 3) {
+    for (const v of Object.values(json)) {
+      const inner = paramsObject(v, depth + 1);
+      if (inner && knownCount(inner) > (best ? knownCount(best) : 0)) best = inner;
+    }
+  }
+  return best;
+}
 
 /**
- * Reads "Copy params" text (all params, or a subset). Returns null unless it is a
- * JSON object in which every key is a known param with a value of the right kind.
+ * Reads "Copy params" text forgivingly: all params or a few, from this
+ * version or another, even slightly broken JSON. Keeps every known param with
+ * a usable value (numbers as text are read as numbers) and lists the rest in
+ * `ignored`. Null only when nothing in it is a param.
  */
-export function parseParams(text: string): Partial<Params> | null {
-  let json: unknown;
-  try { json = JSON.parse(text); } catch { return null; }
-  if (!json || typeof json !== 'object' || Array.isArray(json)) return null;
-  const entries = Object.entries(json).filter(([k]) => !REMOVED_KEYS.has(k));
-  const valid = entries.length > 0 && entries.every(([k, v]) => Object.hasOwn(DEFAULTS, k) && isParamValue(k as ParamKey, v));
-  return valid ? (Object.fromEntries(entries) as Partial<Params>) : null;
+export function readParams(text: string): { params: Partial<Params>; ignored: string[] } | null {
+  const obj = paramsObject(looseJson(text));
+  if (!obj) return null;
+  const params: Record<string, unknown> = {}, ignored: string[] = [];
+  for (const [k, v] of Object.entries(obj)) {
+    if (REMOVED_KEYS.has(k)) continue;
+    const value = Object.hasOwn(DEFAULTS, k) ? asParamValue(k as ParamKey, v) : undefined;
+    if (value === undefined) ignored.push(k);
+    else params[k] = value;
+  }
+  return Object.keys(params).length ? { params: params as Partial<Params>, ignored } : null;
+}
+
+/** readParams without the list of what it left out. */
+export const parseParams = (text: string): Partial<Params> | null => readParams(text)?.params ?? null;
+
+/** The note after a paste: what was taken, and what wasn't. */
+export function pasteNote(read: ReturnType<typeof readParams>): string {
+  if (!read) return 'No params found in the clipboard';
+  const n = read.ignored.length;
+  if (!n) return 'Params pasted';
+  const names = read.ignored.slice(0, 3).join(', ') + (n > 3 ? ` and ${n - 3} more` : '');
+  return `Params pasted; skipped ${names}`;
 }
 
 /** Presets only describe crack shape: these survive a preset switch. */
@@ -170,8 +240,8 @@ export const presetPatch = (preset: Partial<Params>): Partial<Params> => ({
 const LEGACY_STORAGE_KEY = 'kintsugi-params-v1';
 export const PANE_ID = 'kintsugi';
 
-export function initialParams(): Params {
-  const P = structuredClone(DEFAULTS);
+export function initialParams(base: Params = DEFAULTS): Params {
+  const P = structuredClone(base);
   try {
     if (localStorage.getItem(`tweakpane-plus:${PANE_ID}:session`)) {
       localStorage.removeItem(LEGACY_STORAGE_KEY);

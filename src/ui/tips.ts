@@ -103,7 +103,7 @@ export const TIPS: Record<string, Tip> = {
   kintsugiMode: { d: 'Plays the break backwards: the pieces fly home, and gold lacquer is laid on each seam as soon as both its pieces are back, coat after coat, until it is whole. Toggle with k. Always shown in 3D.' },
   flySeconds: { d: 'How long the pieces take to fly back together. They rush in from far away and slow down as they land.', hi: 'a slow, drawn-out return', lo: 'pieces snap back fast' },
   coats: { d: 'How many layers of lacquer go on each seam. Every coat makes the gold wider and more raised.', hi: 'thick, heavily built-up gold', lo: 'one thin coat' },
-  coatSeconds: { d: 'How long one coat takes: the invisible brush running along a seam from one end to the other.', hi: 'slow, careful strokes', lo: 'quick strokes' },
+  flowSpeed: { d: 'How fast the gold runs along a seam, in pixels per second. It flows at the same pace everywhere, so long seams take longer to fill than short ones.', hi: 'gold rushes along', lo: 'gold creeps along' },
   coatPause: { d: 'The wait between coats, while the last one dries.', hi: 'long pauses, the layers come in steps', lo: 'coats follow each other without a break' },
   lacquerWidth: { d: 'How wide one coat of lacquer is laid down, in pixels.', hi: 'broad gold bands', lo: 'fine gold threads' },
   lacquerLumps: { d: 'How uneven the lacquer is along a seam, as if laid by hand.', hi: 'swelling and thinning bands', lo: 'even width all along' },

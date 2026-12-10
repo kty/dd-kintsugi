@@ -11,17 +11,19 @@
 import type { Params } from '@/core/params';
 import type { Rect } from '@/media';
 import type { Face } from '@/sim/shards';
-import { ARM_REACH, coatProgress, type Pool, type RepairTimeline, type SeamGeometry } from '@/sim/repair';
+import { ARM_REACH, coatProgress, FILL_RUN, type Pool, type RepairTimeline, type SeamGeometry } from '@/sim/repair';
 import { widthAt, type WidthParams } from './width';
 
 export type LacquerParams = WidthParams & Pick<Params,
-  'coats' | 'coatSeconds' | 'coatPause' | 'lacquerWidth' | 'lacquerLumps' | 'lacquerFlow' | 'lacquerPools' | 'lacquerTaper'>;
+  'coats' | 'flowSpeed' | 'coatPause' | 'lacquerWidth' | 'lacquerLumps' | 'lacquerFlow' | 'lacquerPools' | 'lacquerTaper'>;
 
 /** The map is painted at this fraction of the canvas size: it is blurred anyway. */
 export const LACQUER_SCALE = 0.5;
 /** Stroke widths are grouped into this many steps, one canvas stroke each. */
 const WIDTH_BINS = 12;
 const MIN_W = 0.15, MAX_W = 2.5;
+const BIN_LOG = Math.log(MAX_W / MIN_W) / WIDTH_BINS; // one width bin, as a log step
+const FRONT = 5; // the flowing front narrows over this many coat widths
 /** how strongly the unblurred lines count: enough to stay above the edge level */
 const CORE = 0.6; // the bins span this range, × coat width
 
@@ -85,21 +87,35 @@ export class LacquerPainter {
       const bins = Array.from({ length: WIDTH_BINS }, () => new Path2D());
       const fills = new Path2D();
       geo.seams.forEach((seam, i) => {
-        const p = coatProgress(P, tl.seamAt[i]!, k, tau);
+        const p = coatProgress(P, tl.seamAt[i]!, seam.length, k, tau);
         if (p <= 0) return;
         any = true;
-        const reach = p * seam.length;
+        // the gold's front: every run of the seam filled up to here, the last
+        // piece only partly, so the front glides instead of jumping piece by
+        // piece; just behind the front the stream narrows to a rounded tip,
+        // like water feeling its way down a dry channel
+        const reach = p * seam.length, tip = p < 1 ? FRONT * W : 0;
         const n = seam.lump.length, step = steps[i]!;
-        for (let j = 0; j < n && seam.at[j]! < reach; j++) {
+        for (let j = 0; j < n; j++) {
+          const a = seam.at[j]!;
+          if (a >= reach) continue;
           const o = j * 4;
-          const path = bins[step[j]!]!;
-          path.moveTo(seam.pts[o]!, seam.pts[o + 1]!);
-          path.lineTo(seam.pts[o + 2]!, seam.pts[o + 3]!);
+          const x0 = seam.pts[o]!, y0 = seam.pts[o + 1]!, x1 = seam.pts[o + 2]!, y1 = seam.pts[o + 3]!;
+          const len = Math.hypot(x1 - x0, y1 - y0);
+          const u = len > 0 ? Math.min(1, (reach - a) / len) : 1;
+          let b = step[j]!;
+          if (tip > 0 && reach - a - u * len < tip) {
+            const f = 0.45 + 0.55 * Math.min(1, (reach - a - u * len) / tip);
+            b = Math.max(0, b - Math.round(-Math.log(f) / BIN_LOG));
+          }
+          const path = bins[b]!;
+          path.moveTo(x0, y0);
+          path.lineTo(x0 + (x1 - x0) * u, y0 + (y1 - y0) * u);
         }
       });
       if (P.lacquerPools > 0) {
         geo.pools.forEach((pool, i) => {
-          const p = coatProgress(P, tl.poolAt[i]!, k, tau);
+          const p = coatProgress(P, tl.poolAt[i]!, FILL_RUN, k, tau);
           if (p <= 0) return;
           any = true;
           addWeb(fills, pool, W * P.lacquerPools * p * (0.55 + 0.9 * pool.rand));
@@ -107,7 +123,7 @@ export class LacquerPainter {
       }
       // lost pieces: the lacquer creeps in from the rim of the hole
       for (const id of tl.lost) {
-        const p = coatProgress(P, tl.landed[id]!, k, tau);
+        const p = coatProgress(P, tl.landed[id]!, FILL_RUN, k, tau);
         const f = faces[id];
         if (p <= 0 || !f) continue;
         any = true;
