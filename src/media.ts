@@ -5,7 +5,7 @@ import type { Bounds } from '@/sim/types';
 
 export interface Rect { x: number; y: number; w: number; h: number }
 
-const DEFAULT_FILL = '#1c1c1c';
+const DEFAULT_FILL = '#000';
 const DEFAULT_NAME = 'default (dark gray)';
 
 type MediaEl = HTMLImageElement | HTMLVideoElement;
