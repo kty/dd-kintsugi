@@ -25,3 +25,5 @@ export { mulberry32, type Rng } from './core/random';
 // kintsugi mode's timeline, for hosts that play the repair themselves
 export { repairTimeline, seamGeometry, simTimeAt, type RepairTimeline } from './sim/repair';
 export { FROZEN_DRIFT, KINTSUGI_KEYS, SCENE_3D_KEYS, formatClock } from './core/params';
+// every number setting's slider range, for apps that show these settings in their own GUI
+export { PARAM_BOUNDS, type BoundedKey, type ParamBounds } from './core/bounds';

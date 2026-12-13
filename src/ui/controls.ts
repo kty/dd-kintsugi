@@ -3,7 +3,8 @@
 // params object and reports rebuild work and button presses through handlers.
 
 import { createPane, type KeysConfig } from '@kty/tweakpane-plus';
-import { CANVAS_KEYS, CANVAS_MAX, CANVAS_MIN, DEFAULTS, DRIFT_KEYS, KINTSUGI_KEYS, LOOK_KEYS, PANE_ID, PLAYBACK_KEYS, SCENE_3D_KEYS, type ParamKey, type Params } from '@/core/params';
+import { PARAM_BOUNDS } from '@/core/bounds';
+import { CANVAS_KEYS, DEFAULTS, DRIFT_KEYS, KINTSUGI_KEYS, LOOK_KEYS, PANE_ID, PLAYBACK_KEYS, SCENE_3D_KEYS, type ParamKey, type Params } from '@/core/params';
 import type { Quality } from '@/lib/recorder';
 import { addDriftMotion, addDriftTurn, addKintsugiFolder, addLookFolder, addModes, addShapeFolders, addThickness, presetRecipes } from './simPanel';
 import { APP_DEFAULTS } from '@/core/presets';
@@ -126,9 +127,9 @@ export function createControls(container: HTMLElement, P: Params, state: Control
   ui.addPresets(fPresets);
 
   const fCanvas = pane.addFolder({ title: 'Canvas', expanded: false });
-  fCanvas.addBinding(P, 'canvasWidth', { min: CANVAS_MIN, max: CANVAS_MAX, step: 1, label: 'width px' });
-  fCanvas.addBinding(P, 'canvasHeight', { min: CANVAS_MIN, max: CANVAS_MAX, step: 1, label: 'height px' });
-  fCanvas.addBinding(P, 'canvasPadding', { min: 0, max: 200, step: 1, label: 'padding px' });
+  fCanvas.addBinding(P, 'canvasWidth', { ...PARAM_BOUNDS.canvasWidth, label: 'width px' });
+  fCanvas.addBinding(P, 'canvasHeight', { ...PARAM_BOUNDS.canvasHeight, label: 'height px' });
+  fCanvas.addBinding(P, 'canvasPadding', { ...PARAM_BOUNDS.canvasPadding, label: 'padding px' });
   // Orientation is derived from width/height; switching it swaps them (one undo entry).
   syncOrientation(); // the restored session may differ from the defaults
   const orientationBinding = fCanvas.addBinding(canvasView, 'orientation', {
@@ -158,7 +159,7 @@ export function createControls(container: HTMLElement, P: Params, state: Control
   fPorc.addButton({ title: '🖼 Load image / video…  (or drop)' }).on('click', h.pickMedia);
   fPorc.addButton({ title: '✕ Reset to default' }).on('click', h.clearMedia);
   fPorc.addBinding(P, 'mediaFit', { label: 'fit', options: { contain: 'contain', cover: 'cover' } });
-  fPorc.addBinding(P, 'mediaScale', { min: 0.2, max: 1.5, step: 0.01, label: 'scale' });
+  fPorc.addBinding(P, 'mediaScale', { ...PARAM_BOUNDS.mediaScale, label: 'scale' });
   addDriftMotion(fPorc, P);
   fPorc.addBinding(P, 'render3d', { label: '3D shards' });
   addThickness(fPorc, P);
@@ -186,7 +187,7 @@ export function createControls(container: HTMLElement, P: Params, state: Control
   fPlay.addBinding(state.stats, 'progress', { readonly: true, label: 'progress %', format: (v: number) => v.toFixed(1) });
   fPlay.addBinding(P, 'replayOnEdit', { label: 'replay on edit' });
   fPlay.addBinding(P, 'autoLoop', { label: 'auto loop seeds' });
-  fPlay.addBinding(P, 'holdSeconds', { min: 0, max: 10, step: 0.1, label: 'hold (s)' });
+  fPlay.addBinding(P, 'holdSeconds', { ...PARAM_BOUNDS.holdSeconds, label: 'hold (s)' });
 
   const fRec = pane.addFolder({ title: 'Record video', expanded: false });
   fRec.addBinding(state.record, 'fps', { options: { '24': 24, '30': 30, '60': 60 } }).on('change', h.recordSettings);
