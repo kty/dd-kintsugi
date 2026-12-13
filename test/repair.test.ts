@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { buildShards, DEFAULTS, isReleased, mulberry32, simulate } from '../src/package';
 import { coatProgress, FILL_RUN, repairTimeline, repairTiming, seamGeometry, simTimeAt } from '../src/sim/repair';
-import { clockSeconds, formatClock } from '../src/core/params';
+import { clockSeconds, formatClock, readParams } from '../src/core/params';
 
 const W = 1920, H = 1080;
 const P = { ...DEFAULTS, kintsugiMode: true };
@@ -58,12 +58,12 @@ describe('repair timeline', () => {
   it('plays the break backwards: from all pieces gone down to all pieces home', () => {
     expect(simTimeAt(tl, 0)).toBeCloseTo(START);
     let prev = Infinity;
-    for (let s = 0; s <= tl.reassembled; s += 0.25) {
+    for (let s = 0; s <= tl.total; s += 0.25) {
       const t = simTimeAt(tl, s);
       expect(t).toBeLessThanOrEqual(prev);
       prev = t;
     }
-    const home = simTimeAt(tl, tl.reassembled);
+    const home = simTimeAt(tl, tl.total);
     for (const f of shards.faces) expect(isReleased(P, f, home)).toBe(false);
   });
 
@@ -125,19 +125,41 @@ describe('repair timeline', () => {
 });
 
 describe('timing', () => {
-  it('splits the set length: reassemble, then gold, then the hold', () => {
-    const t = repairTiming({ take: 'final', finalLength: '14:00', previewLength: '0:10', reassemble: 0.25, holdEnd: 0.1 });
-    expect(t).toEqual({ total: 840, reassembled: 210, gilded: 756 });
-    const p = repairTiming({ take: 'preview', finalLength: '14:00', previewLength: '0:10', reassemble: 0.25, holdEnd: 0.1 });
-    expect(p.total).toBe(10);
-    expect(p.reassembled / p.total).toBeCloseTo(t.reassembled / t.total);
-    expect(p.gilded / p.total).toBeCloseTo(t.gilded / t.total);
+  it('reads the moments off the final clock, a preview squeezing them in proportion', () => {
+    const T = { finalLength: '15:30', previewLength: '0:31', firstLanding: '2:00', lastLanding: '12:00', goldDone: '15:00' };
+    expect(repairTiming({ ...T, take: 'final' })).toEqual({ total: 930, firstLanded: 120, reassembled: 720, gilded: 900 });
+    const p = repairTiming({ ...T, take: 'preview' });
+    expect(p.total).toBe(31);
+    expect(p.firstLanded).toBeCloseTo(4);
+    expect(p.reassembled).toBeCloseTo(24);
+    expect(p.gilded).toBeCloseTo(30);
   });
 
-  it('keeps a sliver of gold however the shares are set', () => {
-    const t = repairTiming({ take: 'preview', finalLength: '1:00', previewLength: '0:10', reassemble: 0.95, holdEnd: 0.9 });
+  it('keeps the moments in order, with a sliver of gold, however they are typed', () => {
+    const t = repairTiming({ take: 'final', finalLength: '1:00', previewLength: '0:10', firstLanding: '0:50', lastLanding: '0:20', goldDone: '2:00' });
+    expect(t.firstLanded).toBeLessThan(t.reassembled);
     expect(t.gilded).toBeGreaterThan(t.reassembled);
     expect(t.gilded).toBeLessThanOrEqual(t.total);
+    const late = repairTiming({ take: 'final', finalLength: '1:00', previewLength: '0:10', firstLanding: '0:10', lastLanding: '1:00', goldDone: '1:00' });
+    expect(late.gilded).toBe(60);
+    expect(late.reassembled).toBeLessThan(60);
+  });
+
+  it('lands the first and the last piece exactly when they were set', () => {
+    for (const [first, last] of [['0:05', '0:40'], ['0:30', '0:35'], ['0:02', '0:08']]) {
+      const Q = { ...P, take: 'final' as const, finalLength: '1:00', firstLanding: first!, lastLanding: last!, goldDone: '0:58' };
+      const t = repairTimeline(Q, shards, geo, START);
+      const back = shards.faces.filter((f) => Number.isFinite(f.release) && !t.lost.has(f.id)).map((f) => t.landed[f.id]!);
+      expect(Math.min(...back)).toBeCloseTo(clockSeconds(first!)!, 3);
+      expect(Math.max(...back)).toBeCloseTo(clockSeconds(last!)!, 3);
+      // and the replay never runs backwards
+      let prev = Infinity;
+      for (let s = 0; s <= 60; s += 0.1) {
+        const sim = simTimeAt(t, s);
+        expect(sim).toBeLessThanOrEqual(prev + 1e-9);
+        prev = sim;
+      }
+    }
   });
 
   it('lands the last coat exactly when the gold part ends, in a preview and in a 14-minute final', () => {
@@ -149,6 +171,19 @@ describe('timing', () => {
       expect(last).toBeCloseTo(t.end, 6);
       expect(t.end).toBeCloseTo(t.gilded);
     }
+  });
+});
+
+describe('older timing', () => {
+  it('turns the old shares into moments on the clock', () => {
+    const read = readParams(JSON.stringify({ finalLength: '14:00', reassemble: 0.95, holdEnd: 0.04 }))!;
+    expect(read.ignored).toEqual([]);
+    expect(read.params).toEqual({ finalLength: '14:00', firstLanding: '5:59', lastLanding: '11:18', goldDone: '13:26' });
+  });
+
+  it('leaves new moments alone, dropping old shares beside them', () => {
+    const read = readParams(JSON.stringify({ reassemble: 0.5, lastLanding: '1:00' }))!;
+    expect(read.params).toEqual({ lastLanding: '1:00' });
   });
 });
 

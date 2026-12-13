@@ -23,7 +23,7 @@ export { DEFAULTS, DRIFT_KEYS, LOOK_KEYS, parseParams, pasteNote, presetPatch, r
 export { PRESETS, surpriseValues } from './core/presets';
 export { mulberry32, type Rng } from './core/random';
 // kintsugi mode's timeline, for hosts that play the repair themselves
-export { repairTimeline, seamGeometry, simTimeAt, type RepairTimeline } from './sim/repair';
+export { repairTimeline, seamGeometry, simTimeAt, timingLines, type RepairTimeline } from './sim/repair';
 export { FROZEN_DRIFT, KINTSUGI_KEYS, LACQUER_SURFACE_KEYS, SCENE_3D_KEYS, formatClock, type LacquerShading } from './core/params';
 // ready-made looks for the gold's surface (and 'Classic (emboss)', the first shading, to compare)
 export { LACQUER_LOOKS, matchLacquerLook, type LacquerLookName } from './core/lacquerLooks';

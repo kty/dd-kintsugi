@@ -43,8 +43,6 @@ export const PARAM_BOUNDS = {
   widthNoise: { min: 0, max: 1, step: 0.01 },
   minWidth: { min: 0.1, max: 4, step: 0.05 },
   junctionBlob: { min: 0, max: 6, step: 0.05 },
-  reassemble: { min: 0.02, max: 0.95, step: 0.01 },
-  holdEnd: { min: 0, max: 0.5, step: 0.01 },
   coats: { min: 1, max: 12, step: 1 },
   dryPause: { min: 0, max: 3, step: 0.05 },
   lacquerWidth: { min: 0.5, max: 40, step: 0.1 },
