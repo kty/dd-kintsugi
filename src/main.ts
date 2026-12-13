@@ -56,7 +56,10 @@ const state: ControlsState = {
   media: { file: '—' },
   record: { fps: 30, scale: 1, quality: 'High', info: '' },
   timing: { info: '' },
+  playback: { paused: false },
 };
+/** the seek slider is held: the clock waits for it */
+let scrubbing = false;
 
 // Crack design mode: the finished pattern, pieces held together. A recording
 // always plays the real replay.
@@ -213,14 +216,17 @@ function frame(now: number) {
   const dt = lastNow ? Math.min(0.1, (now - lastNow) / 1000) : 0;
   lastNow = now;
   const tl = repairing() ? timeline() : null;
+  const held = state.playback.paused || scrubbing;
   if (sim && tl) {
     if (designing()) repairT = tl.end;
     // the hold is part of the set length: once it has played, the video is over
     if (repairT < tl.total) {
-      repairT = Math.min(tl.total, repairT + dt);
-      state.stats.progress = (repairT / tl.total) * 100;
-      if (repairT >= tl.total) holdUntil = now;
-    } else if (P.autoLoop && !designing() && now > holdUntil) {
+      if (!held) {
+        repairT = Math.min(tl.total, repairT + dt);
+        state.stats.progress = (repairT / tl.total) * 100;
+        if (repairT >= tl.total) holdUntil = now;
+      }
+    } else if (P.autoLoop && !held && !designing() && now > holdUntil) {
       setAndReplay({ seed: (P.seed + 1) % 100000 }, 'Auto loop');
     }
     p3d.setVisible(true);
@@ -228,11 +234,13 @@ function frame(now: number) {
   } else if (sim) {
     const end = endTime();
     if (playT < end) {
-      playT = Math.min(end, playT + dt * 60 * P.playbackSpeed);
-      state.stats.progress = (playT / end) * 100;
-      if (!porcelain.loaded) lines.drawUpTo(sim, playT);
-      if (playT >= end) holdUntil = now + P.holdSeconds * 1000;
-    } else if (P.autoLoop && !designing() && now > holdUntil) {
+      if (!held) {
+        playT = Math.min(end, playT + dt * 60 * P.playbackSpeed);
+        state.stats.progress = (playT / end) * 100;
+        if (!porcelain.loaded) lines.drawUpTo(sim, playT);
+        if (playT >= end) holdUntil = now + P.holdSeconds * 1000;
+      }
+    } else if (P.autoLoop && !held && !designing() && now > holdUntil) {
       setAndReplay({ seed: (P.seed + 1) % 100000 }, 'Auto loop');
     }
     p3d.setVisible(use3D());
@@ -452,6 +460,25 @@ const { ui, tipInfo, recordButton } = createControls($('pane'), P, state, {
   redraw: unlessRecording(redrawToCurrent),
   layout: refit,
   rebuild3D: unlessRecording(() => { clear(); build3D(); }),
+  seek: unlessRecording((fraction: number, dragging: boolean) => {
+    scrubbing = dragging;
+    if (!sim || designing()) return; // design mode always shows the finished pattern
+    const f = Math.min(1, Math.max(0, fraction));
+    const now = performance.now();
+    const tl = repairing() ? timeline() : null;
+    if (tl) {
+      repairT = f * tl.total;
+      if (repairT >= tl.total) holdUntil = now;
+    } else {
+      const end = endTime(), back = f * end < playT;
+      playT = f * end;
+      if (playT >= end) holdUntil = now + P.holdSeconds * 1000;
+      // the line layer only draws forwards: going back, it starts over
+      if (back) redrawToCurrent();
+      else if (!porcelain.loaded) lines.drawUpTo(sim, playT);
+    }
+    state.stats.progress = f * 100;
+  }),
   onPlaybackSpeed() {
     if (recording) return;
     // finished already? replay so the new speed is visible right away
@@ -507,6 +534,7 @@ window.addEventListener('keydown', (e) => {
   if (e.key === 'r') newSeed();
   if (e.key === 'v') startRecording();
   if (e.key === 'd') ui.set({ designMode: !P.designMode }, { label: 'Design mode' });
+  if (e.key === 'p') state.playback.paused = !state.playback.paused;
   if (e.key === 'k') ui.set({ kintsugiMode: !P.kintsugiMode }, { label: 'Kintsugi mode' });
 });
 
