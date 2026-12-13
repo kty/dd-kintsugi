@@ -35,6 +35,8 @@ export interface ControlsState {
   record: RecordSettings;
   /** kintsugi mode's timing, spelled out: when each part starts and ends */
   timing: { info: string };
+  /** the clock stands still (p): the seek slider still moves it */
+  playback: { paused: boolean };
 }
 
 export interface ControlsHandlers {
@@ -47,6 +49,8 @@ export interface ControlsHandlers {
   /** 3D on/off or slab geometry changed: rebuild the 3D scene. */
   rebuild3D(): void;
   onPlaybackSpeed(): void;
+  /** jump to `fraction` (0..1) of the animation; `dragging` while the slider is held */
+  seek(fraction: number, dragging: boolean): void;
   replay(): void;
   newSeed(): void;
   surprise(): void;
@@ -185,7 +189,21 @@ export function createControls(container: HTMLElement, P: Params, state: Control
     playback.slowmo = v;
     slowmo.refresh();
   }
-  fPlay.addBinding(state.stats, 'progress', { readonly: true, label: 'progress %', format: (v: number) => v.toFixed(1) });
+  // Seek: the slider shows how far the animation is and, dragged, scrubs it.
+  // It follows the clock from a timer, never while it is held.
+  const seek = fPlay.addBinding(state.stats, 'progress', { min: 0, max: 100, step: 0.01, label: 'seek %', format: (v: number) => v.toFixed(2) });
+  const pause = fPlay.addBinding(state.playback, 'paused', { label: 'pause (p)' });
+  let seeking = false, syncing = false;
+  seek.on('change', (ev) => {
+    if (syncing) return;
+    seeking = !ev.last;
+    h.seek(ev.value / 100, seeking);
+  });
+  window.setInterval(() => {
+    if (seeking) return;
+    syncing = true;
+    try { seek.refresh(); pause.refresh(); } finally { syncing = false; }
+  }, 100);
   fPlay.addBinding(P, 'replayOnEdit', { label: 'replay on edit' });
   fPlay.addBinding(P, 'autoLoop', { label: 'auto loop seeds' });
   fPlay.addBinding(P, 'holdSeconds', { ...PARAM_BOUNDS.holdSeconds, label: 'hold (s)' });

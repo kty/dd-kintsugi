@@ -99,7 +99,8 @@ export const TIPS: Record<string, Tip> = {
 
   // playback
   slowmo: { d: 'How fast the animation plays. ×1 is normal, fractions are slow motion.', hi: 'faster', lo: 'painfully slow' },
-  progress: { d: 'How far through the animation you are.' },
+  progress: { d: 'How far through the animation you are. Drag it to scrub back and forth; the animation holds still while you drag.' },
+  paused: { d: 'Stops the clock, so the picture stays where it is. The seek slider still moves it. Toggle with p.' },
   kintsugiMode: { d: 'Plays the break backwards: the pieces fly home, and gold lacquer is laid on each seam as soon as both its pieces are back, coat after coat, until it is whole. Toggle with k. Always shown in 3D.' },
   take: { d: 'Which length plays here and gets recorded. Preview squeezes the whole video into the preview length, with every part in the same proportion, so you can judge it in seconds; final is the real thing.' },
   finalLength: { d: 'The finished video\'s length, hold included: type it as minutes:seconds (14:00), or as 90s, 2 min.' },
