@@ -22,7 +22,6 @@ export const LACQUER_SCALE = 0.5;
 /** Stroke widths are grouped into this many steps, one canvas stroke each. */
 const WIDTH_BINS = 12;
 const MIN_W = 0.15, MAX_W = 2.5;
-const BIN_LOG = Math.log(MAX_W / MIN_W) / WIDTH_BINS; // one width bin, as a log step
 const FRONT = 5; // the flowing front narrows over this many coat widths
 /** how strongly the unblurred lines count: enough to stay above the edge level */
 const CORE = 0.6; // the bins span this range, × coat width
@@ -85,6 +84,9 @@ export class LacquerPainter {
     for (let k = 0; k < coats; k++) {
       let any = false;
       const bins = Array.from({ length: WIDTH_BINS }, () => new Path2D());
+      // the narrowing tip, piece by piece at its exact width: binned, it would
+      // swell in visible steps as the front moves on
+      const tips: number[] = [];
       const fills = new Path2D();
       geo.seams.forEach((seam, i) => {
         const p = coatProgress(tl, tl.seamAt[i]!, seam.length, k, tau);
@@ -94,7 +96,10 @@ export class LacquerPainter {
         // piece only partly, so the front glides instead of jumping piece by
         // piece; just behind the front the stream narrows to a rounded tip,
         // like water feeling its way down a dry channel
-        const reach = p * seam.length, tip = p < 1 ? FRONT * W : 0;
+        // the front runs on a tip's length past the seam's end, so the narrow
+        // tip slides off it and the end widens smoothly instead of snapping
+        // to full width the moment the seam is done
+        const tip = FRONT * W, reach = p * (seam.length + tip);
         const n = seam.lump.length, step = steps[i]!;
         for (let j = 0; j < n; j++) {
           const a = seam.at[j]!;
@@ -103,10 +108,11 @@ export class LacquerPainter {
           const x0 = seam.pts[o]!, y0 = seam.pts[o + 1]!, x1 = seam.pts[o + 2]!, y1 = seam.pts[o + 3]!;
           const len = Math.hypot(x1 - x0, y1 - y0);
           const u = len > 0 ? Math.min(1, (reach - a) / len) : 1;
-          let b = step[j]!;
+          const b = step[j]!;
           if (tip > 0 && reach - a - u * len < tip) {
             const f = 0.45 + 0.55 * Math.min(1, (reach - a - u * len) / tip);
-            b = Math.max(0, b - Math.round(-Math.log(f) / BIN_LOG));
+            tips.push(x0, y0, x0 + (x1 - x0) * u, y0 + (y1 - y0) * u, binW(b) * f);
+            continue;
           }
           const path = bins[b]!;
           path.moveTo(x0, y0);
@@ -143,6 +149,13 @@ export class LacquerPainter {
       coatCtx.strokeStyle = coatCtx.fillStyle = '#fff';
       coatCtx.lineCap = coatCtx.lineJoin = 'round';
       bins.forEach((path, b) => { coatCtx.lineWidth = binW(b); coatCtx.stroke(path); });
+      for (let t = 0; t < tips.length; t += 5) {
+        coatCtx.lineWidth = tips[t + 4]!;
+        coatCtx.beginPath();
+        coatCtx.moveTo(tips[t]!, tips[t + 1]!);
+        coatCtx.lineTo(tips[t + 2]!, tips[t + 3]!);
+        coatCtx.stroke();
+      }
       coatCtx.fill(fills, 'nonzero');
 
       // coats add up
