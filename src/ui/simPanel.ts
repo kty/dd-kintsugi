@@ -7,6 +7,7 @@
 import { createPane, type KeysConfig, type PaneKit, type PlusContainer } from '@kty/tweakpane-plus';
 import { CANVAS_KEYS, DEFAULTS, DRIFT_KEYS, KINTSUGI_KEYS, LOOK_KEYS, pasteNote, PLAYBACK_KEYS, readParams, presetPatch, SCENE_3D_KEYS, type ParamKey, type Params } from '../core/params';
 import { PRESETS, surpriseValues } from '../core/presets';
+import { PARAM_BOUNDS } from '../core/bounds';
 import { attachTips } from './tips';
 
 type Folder = PlusContainer<Params>;
@@ -20,38 +21,38 @@ export const presetRecipes = () => Object.fromEntries(Object.entries(PRESETS).ma
 /** Impact (with the seed), Growth, Branching and Line character. */
 export function addShapeFolders(pane: Folder, P: Params): void {
   const fShape = pane.addFolder({ title: 'Impact', expanded: false });
-  fShape.addBinding(P, 'seed', { min: 0, max: 99999, step: 1 });
-  fShape.addBinding(P, 'originX', { min: 0, max: 1, step: 0.01, label: 'origin x' });
-  fShape.addBinding(P, 'originY', { min: 0, max: 1, step: 0.01, label: 'origin y' });
-  fShape.addBinding(P, 'cracks', { min: 1, max: 24, step: 1, label: 'primary cracks' });
-  fShape.addBinding(P, 'spread', { min: 0, max: 360, step: 1, label: 'fan spread°' });
-  fShape.addBinding(P, 'direction', { min: -180, max: 180, step: 1, label: 'fan direction°' });
-  fShape.addBinding(P, 'angleJitter', { min: 0, max: 90, step: 1, label: 'angle jitter°' });
+  fShape.addBinding(P, 'seed', { ...PARAM_BOUNDS.seed });
+  fShape.addBinding(P, 'originX', { ...PARAM_BOUNDS.originX, label: 'origin x' });
+  fShape.addBinding(P, 'originY', { ...PARAM_BOUNDS.originY, label: 'origin y' });
+  fShape.addBinding(P, 'cracks', { ...PARAM_BOUNDS.cracks, label: 'primary cracks' });
+  fShape.addBinding(P, 'spread', { ...PARAM_BOUNDS.spread, label: 'fan spread°' });
+  fShape.addBinding(P, 'direction', { ...PARAM_BOUNDS.direction, label: 'fan direction°' });
+  fShape.addBinding(P, 'angleJitter', { ...PARAM_BOUNDS.angleJitter, label: 'angle jitter°' });
 
   const fGrowth = pane.addFolder({ title: 'Growth', expanded: false });
-  fGrowth.addBinding(P, 'maxLength', { min: 50, max: 4000, step: 10, label: 'length' });
-  fGrowth.addBinding(P, 'lengthFalloff', { min: 0.1, max: 1.2, step: 0.01, label: 'length falloff' });
-  fGrowth.addBinding(P, 'speed', { min: 0.5, max: 40, step: 0.5 });
-  fGrowth.addBinding(P, 'speedFalloff', { min: 0.3, max: 1.2, step: 0.01, label: 'speed falloff' });
-  fGrowth.addBinding(P, 'maxDepth', { min: 0, max: 12, step: 1, label: 'max depth' });
-  fGrowth.addBinding(P, 'maxCracks', { min: 1, max: 2000, step: 1, label: 'max cracks' });
+  fGrowth.addBinding(P, 'maxLength', { ...PARAM_BOUNDS.maxLength, label: 'length' });
+  fGrowth.addBinding(P, 'lengthFalloff', { ...PARAM_BOUNDS.lengthFalloff, label: 'length falloff' });
+  fGrowth.addBinding(P, 'speed', { ...PARAM_BOUNDS.speed });
+  fGrowth.addBinding(P, 'speedFalloff', { ...PARAM_BOUNDS.speedFalloff, label: 'speed falloff' });
+  fGrowth.addBinding(P, 'maxDepth', { ...PARAM_BOUNDS.maxDepth, label: 'max depth' });
+  fGrowth.addBinding(P, 'maxCracks', { ...PARAM_BOUNDS.maxCracks, label: 'max cracks' });
 
   const fBranch = pane.addFolder({ title: 'Branching', expanded: false });
-  fBranch.addBinding(P, 'branchChance', { min: 0, max: 6, step: 0.05, label: 'amount /100px' });
-  fBranch.addBinding(P, 'branchAngle', { min: 0, max: 360, step: 1, label: 'angle°' });
-  fBranch.addBinding(P, 'branchAngleJitter', { min: 0, max: 60, step: 1, label: 'angle jitter°' });
-  fBranch.addBinding(P, 'forkSymmetry', { min: 0, max: 1, step: 0.01, label: 'Y-fork ratio' });
-  fBranch.addBinding(P, 'minBranchSpacing', { min: 0, max: 300, step: 1, label: 'min spacing' });
+  fBranch.addBinding(P, 'branchChance', { ...PARAM_BOUNDS.branchChance, label: 'amount /100px' });
+  fBranch.addBinding(P, 'branchAngle', { ...PARAM_BOUNDS.branchAngle, label: 'angle°' });
+  fBranch.addBinding(P, 'branchAngleJitter', { ...PARAM_BOUNDS.branchAngleJitter, label: 'angle jitter°' });
+  fBranch.addBinding(P, 'forkSymmetry', { ...PARAM_BOUNDS.forkSymmetry, label: 'Y-fork ratio' });
+  fBranch.addBinding(P, 'minBranchSpacing', { ...PARAM_BOUNDS.minBranchSpacing, label: 'min spacing' });
   fBranch.addBinding(P, 'stopOnHit', { label: 'stop at cracks' });
 
   const fPath = pane.addFolder({ title: 'Line character', expanded: false });
-  fPath.addBinding(P, 'stepSize', { min: 1, max: 30, step: 0.5, label: 'step (angularity)' });
-  fPath.addBinding(P, 'wander', { min: 0, max: 90, step: 1, label: 'meander°' });
-  fPath.addBinding(P, 'wanderWavelength', { min: 20, max: 1500, step: 5, label: 'meander scale' });
-  fPath.addBinding(P, 'jitter', { min: 0, max: 60, step: 0.5, label: 'roughness°' });
-  fPath.addBinding(P, 'curl', { min: -60, max: 60, step: 0.5, label: 'bend°/100px' });
-  fPath.addBinding(P, 'curlVariance', { min: 0, max: 60, step: 0.5, label: 'bend variance' });
-  fPath.addBinding(P, 'radialPull', { min: 0, max: 1, step: 0.01, label: 'radial pull' });
+  fPath.addBinding(P, 'stepSize', { ...PARAM_BOUNDS.stepSize, label: 'step (angularity)' });
+  fPath.addBinding(P, 'wander', { ...PARAM_BOUNDS.wander, label: 'meander°' });
+  fPath.addBinding(P, 'wanderWavelength', { ...PARAM_BOUNDS.wanderWavelength, label: 'meander scale' });
+  fPath.addBinding(P, 'jitter', { ...PARAM_BOUNDS.jitter, label: 'roughness°' });
+  fPath.addBinding(P, 'curl', { ...PARAM_BOUNDS.curl, label: 'bend°/100px' });
+  fPath.addBinding(P, 'curlVariance', { ...PARAM_BOUNDS.curlVariance, label: 'bend variance' });
+  fPath.addBinding(P, 'radialPull', { ...PARAM_BOUNDS.radialPull, label: 'radial pull' });
 }
 
 /** Design mode and kintsugi mode: how the sim is shown. `keys` adds their keyboard keys to the labels. */
@@ -65,12 +66,12 @@ export function addLookFolder(pane: Folder, P: Params): Folder {
   const fLook = pane.addFolder({ title: 'Look', expanded: false });
   fLook.addBinding(P, 'showLines', { label: 'show lines' });
   fLook.addBinding(P, 'lineColor', { label: 'line color' });
-  fLook.addBinding(P, 'lineWidth', { min: 0.25, max: 32, step: 0.05, label: 'width' });
-  fLook.addBinding(P, 'widthFalloff', { min: 0.1, max: 1.2, step: 0.01, label: 'width falloff' });
-  fLook.addBinding(P, 'taper', { min: 0, max: 1, step: 0.01 });
-  fLook.addBinding(P, 'widthNoise', { min: 0, max: 1, step: 0.01, label: 'lumpiness' });
-  fLook.addBinding(P, 'minWidth', { min: 0.1, max: 4, step: 0.05, label: 'min width' });
-  fLook.addBinding(P, 'junctionBlob', { min: 0, max: 6, step: 0.05, label: 'junction pool' });
+  fLook.addBinding(P, 'lineWidth', { ...PARAM_BOUNDS.lineWidth, label: 'width' });
+  fLook.addBinding(P, 'widthFalloff', { ...PARAM_BOUNDS.widthFalloff, label: 'width falloff' });
+  fLook.addBinding(P, 'taper', { ...PARAM_BOUNDS.taper });
+  fLook.addBinding(P, 'widthNoise', { ...PARAM_BOUNDS.widthNoise, label: 'lumpiness' });
+  fLook.addBinding(P, 'minWidth', { ...PARAM_BOUNDS.minWidth, label: 'min width' });
+  fLook.addBinding(P, 'junctionBlob', { ...PARAM_BOUNDS.junctionBlob, label: 'junction pool' });
   return fLook;
 }
 
@@ -86,47 +87,47 @@ export function addKintsugiFolder(pane: Folder, P: Params, timing: { readonly in
   fKin.addBinding(P, 'take', { label: 'play', options: { preview: 'preview', final: 'final' } });
   fKin.addBinding(P, 'finalLength', { label: 'final length' });
   fKin.addBinding(P, 'previewLength', { label: 'preview length' });
-  fKin.addBinding(P, 'reassemble', { min: 0.02, max: 0.95, step: 0.01, label: 'reassemble', format: pct });
-  fKin.addBinding(P, 'holdEnd', { min: 0, max: 0.5, step: 0.01, label: 'hold at end', format: pct });
+  fKin.addBinding(P, 'reassemble', { ...PARAM_BOUNDS.reassemble, label: 'reassemble', format: pct });
+  fKin.addBinding(P, 'holdEnd', { ...PARAM_BOUNDS.holdEnd, label: 'hold at end', format: pct });
   fKin.addBinding(timing, 'info', { readonly: true, multiline: true, rows: 3, label: 'timing', interval: 250 });
-  fKin.addBinding(P, 'coats', { min: 1, max: 12, step: 1, label: 'coats' });
-  fKin.addBinding(P, 'dryPause', { min: 0, max: 3, step: 0.05, label: 'pause between coats' });
-  fKin.addBinding(P, 'lacquerWidth', { min: 0.5, max: 40, step: 0.1, label: 'coat width' });
-  fKin.addBinding(P, 'lacquerTaper', { min: 0, max: 2, step: 0.01, label: 'follow crack width' });
-  fKin.addBinding(P, 'lacquerLumps', { min: 0, max: 1, step: 0.01, label: 'lumpiness' });
-  fKin.addBinding(P, 'lacquerFlow', { min: 0, max: 40, step: 0.1, label: 'flow' });
-  fKin.addBinding(P, 'lacquerEdge', { min: 0.02, max: 1, step: 0.01, label: 'edge level' });
-  fKin.addBinding(P, 'lacquerPools', { min: 0, max: 8, step: 0.05, label: 'junction webs' });
-  fKin.addBinding(P, 'lacquerGrain', { min: 0, max: 1.5, step: 0.01, label: 'ragged edge' });
-  fKin.addBinding(P, 'lostPieces', { min: 0, max: 3000, step: 10, label: 'lost pieces px²' });
+  fKin.addBinding(P, 'coats', { ...PARAM_BOUNDS.coats, label: 'coats' });
+  fKin.addBinding(P, 'dryPause', { ...PARAM_BOUNDS.dryPause, label: 'pause between coats' });
+  fKin.addBinding(P, 'lacquerWidth', { ...PARAM_BOUNDS.lacquerWidth, label: 'coat width' });
+  fKin.addBinding(P, 'lacquerTaper', { ...PARAM_BOUNDS.lacquerTaper, label: 'follow crack width' });
+  fKin.addBinding(P, 'lacquerLumps', { ...PARAM_BOUNDS.lacquerLumps, label: 'lumpiness' });
+  fKin.addBinding(P, 'lacquerFlow', { ...PARAM_BOUNDS.lacquerFlow, label: 'flow' });
+  fKin.addBinding(P, 'lacquerEdge', { ...PARAM_BOUNDS.lacquerEdge, label: 'edge level' });
+  fKin.addBinding(P, 'lacquerPools', { ...PARAM_BOUNDS.lacquerPools, label: 'junction webs' });
+  fKin.addBinding(P, 'lacquerGrain', { ...PARAM_BOUNDS.lacquerGrain, label: 'ragged edge' });
+  fKin.addBinding(P, 'lostPieces', { ...PARAM_BOUNDS.lostPieces, label: 'lost pieces px²' });
   fKin.addBinding(P, 'lacquerColor', { label: 'gold' });
   fKin.addBinding(P, 'lacquerShine', { label: 'highlight' });
-  fKin.addBinding(P, 'lacquerGloss', { min: 0, max: 2, step: 0.01, label: 'gloss' });
-  fKin.addBinding(P, 'lacquerRelief', { min: 0, max: 4, step: 0.01, label: 'relief' });
-  fKin.addBinding(P, 'lacquerLight', { min: -180, max: 180, step: 1, label: 'light from°' });
-  fKin.addBinding(P, 'crackFade', { min: 0, max: 1, step: 0.01, label: 'crack lines' });
+  fKin.addBinding(P, 'lacquerGloss', { ...PARAM_BOUNDS.lacquerGloss, label: 'gloss' });
+  fKin.addBinding(P, 'lacquerRelief', { ...PARAM_BOUNDS.lacquerRelief, label: 'relief' });
+  fKin.addBinding(P, 'lacquerLight', { ...PARAM_BOUNDS.lacquerLight, label: 'light from°' });
+  fKin.addBinding(P, 'crackFade', { ...PARAM_BOUNDS.crackFade, label: 'crack lines' });
   return fKin;
 }
 
 /** The 3D slabs' thickness. */
 export function addThickness(f: Folder, P: Params): void {
-  f.addBinding(P, 'thickness', { min: 0, max: 40, step: 0.5, label: 'thickness' });
+  f.addBinding(P, 'thickness', { ...PARAM_BOUNDS.thickness, label: 'thickness' });
 }
 
 /** Drift knobs, part 1: where shards go. */
 export function addDriftMotion(f: Folder, P: Params): void {
-  f.addBinding(P, 'driftSpeed', { min: 0, max: 2, step: 0.005, label: 'drift speed' });
-  f.addBinding(P, 'driftSpread', { min: 0, max: 180, step: 1, label: 'drift spread°' });
-  f.addBinding(P, 'gravity', { min: 0, max: 0.2, step: 0.001, label: 'gravity' });
-  f.addBinding(P, 'impactFalloff', { min: 0, max: 3, step: 0.01, label: 'impact falloff' });
+  f.addBinding(P, 'driftSpeed', { ...PARAM_BOUNDS.driftSpeed, label: 'drift speed' });
+  f.addBinding(P, 'driftSpread', { ...PARAM_BOUNDS.driftSpread, label: 'drift spread°' });
+  f.addBinding(P, 'gravity', { ...PARAM_BOUNDS.gravity, label: 'gravity' });
+  f.addBinding(P, 'impactFalloff', { ...PARAM_BOUNDS.impactFalloff, label: 'impact falloff' });
 }
 
 /** Drift knobs, part 2: how shards turn, and which stay put. */
 export function addDriftTurn(f: Folder, P: Params): void {
-  f.addBinding(P, 'spin', { min: -60, max: 60, step: 0.1, label: 'spin°/100f' });
-  f.addBinding(P, 'tumble', { min: 0, max: 60, step: 0.1, label: 'tumble°/100f' });
-  f.addBinding(P, 'depthDrift', { min: -2, max: 2, step: 0.01, label: 'depth drift' });
-  f.addBinding(P, 'driftEase', { min: 1, max: 600, step: 1, label: 'ease-in (f)' });
+  f.addBinding(P, 'spin', { ...PARAM_BOUNDS.spin, label: 'spin°/100f' });
+  f.addBinding(P, 'tumble', { ...PARAM_BOUNDS.tumble, label: 'tumble°/100f' });
+  f.addBinding(P, 'depthDrift', { ...PARAM_BOUNDS.depthDrift, label: 'depth drift' });
+  f.addBinding(P, 'driftEase', { ...PARAM_BOUNDS.driftEase, label: 'ease-in (f)' });
   f.addBinding(P, 'anchorLargest', { label: 'anchor largest' });
   f.addBinding(P, 'shardEdges', { label: 'shard edges' });
 }
