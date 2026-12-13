@@ -17,7 +17,7 @@
 // samples it coarsely can read it averaged.
 
 import * as THREE from 'three';
-import { FROZEN_DRIFT, KINTSUGI_KEYS, LOOK_KEYS, type ParamKey, type Params } from '../core/params';
+import { FROZEN_DRIFT, KINTSUGI_KEYS, LACQUER_SURFACE_KEYS, LOOK_KEYS, type ParamKey, type Params } from '../core/params';
 import { repairTimeline, seamGeometry, simTimeAt, type RepairTimeline } from '../sim/repair';
 import type { Shards } from '../sim/shards';
 import type { Sim } from '../sim/types';
@@ -52,6 +52,9 @@ export interface StageDraw {
 const scaled = (P: Params, k: number): Params => (k === 1 ? P : { ...P, lineWidth: P.lineWidth * k, minWidth: P.minWidth * k });
 
 const keyOf = (P: Params, keys: Iterable<ParamKey>) => [...keys].map((k) => P[k]).join('|');
+
+/** What the lacquer map is painted from: kintsugi params, less the gold's surface (shading only). */
+const MAP_KEYS = [...KINTSUGI_KEYS].filter((k) => !LACQUER_SURFACE_KEYS.has(k));
 
 export class KintsugiStage {
   /** the picture: what a host samples */
@@ -206,11 +209,11 @@ export class KintsugiStage {
     // the whole crack pattern, toned down: the lacquer covers it as it goes on
     const dirty = this.drawLines(sp, this.sim.duration);
     this.p3d.setLineOpacity(P.crackFade);
-    const look = keyOf(P, KINTSUGI_KEYS);
+    const look = keyOf(P, MAP_KEYS);
     if (look !== this.lacquerLook) { this.lacquerLook = look; this.lacquer.invalidate(); }
     const mapDirty = this.lacquer.paint(sp, seamGeometry(this.sim, shards), tl, at, { x: 0, y: 0, w: this.W, h: this.H }, shards.faces);
     this.p3d.setLacquer(this.lacquer.canvas);
-    this.p3d.updateLacquer(P, mapDirty);
+    this.p3d.updateLacquer(P, mapDirty, at / Math.max(1e-6, tl.total));
     this.p3d.setBodiesVisible(draw.porcelain ?? true);
     const porcelain = draw.porcelain !== false;
     // lost pieces never come back: their holes fill with lacquer instead
