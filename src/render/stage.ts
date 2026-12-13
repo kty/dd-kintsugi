@@ -173,7 +173,7 @@ export class KintsugiStage {
   /** Kintsugi mode's timeline for these params: when each piece lands, when the gold is done. */
   timeline(P: Params): RepairTimeline | null {
     if (!this.sim || !this.shards) return null;
-    const key = keyOf(P, ['take', 'finalLength', 'previewLength', 'firstLanding', 'lastLanding', 'goldDone', 'coats', 'dryPause', 'anchorLargest', 'lostPieces',
+    const key = keyOf(P, ['take', 'finalLength', 'previewLength', 'startAt', 'firstLanding', 'lastLanding', 'goldDone', 'coats', 'dryPause', 'anchorLargest', 'lostPieces',
       'driftSpeed', 'driftSpread', 'impactFalloff', 'spin', 'tumble', 'depthDrift', 'driftEase', 'gravity', 'thickness', 'seed']);
     if (this.tl?.key !== key) {
       const tl = repairTimeline(P, this.shards, seamGeometry(this.sim, this.shards), this.breakEnd(P));

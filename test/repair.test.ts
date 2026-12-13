@@ -1,7 +1,7 @@
 // Kintsugi mode's timeline: pure, runs in Node.
 import { describe, expect, it } from 'vitest';
 import { buildShards, DEFAULTS, isReleased, mulberry32, simulate } from '../src/package';
-import { coatProgress, FILL_RUN, repairTimeline, repairTiming, seamGeometry, simTimeAt } from '../src/sim/repair';
+import { coatProgress, FILL_RUN, repairTimeline, repairTiming, seamGeometry, simTimeAt, timingLines } from '../src/sim/repair';
 import { clockSeconds, formatClock, readParams } from '../src/core/params';
 
 const W = 1920, H = 1080;
@@ -126,8 +126,8 @@ describe('repair timeline', () => {
 
 describe('timing', () => {
   it('reads the moments off the final clock, a preview squeezing them in proportion', () => {
-    const T = { finalLength: '15:30', previewLength: '0:31', firstLanding: '2:00', lastLanding: '12:00', goldDone: '15:00' };
-    expect(repairTiming({ ...T, take: 'final' })).toEqual({ total: 930, firstLanded: 120, reassembled: 720, gilded: 900 });
+    const T = { finalLength: '15:30', previewLength: '0:31', startAt: '0:00', firstLanding: '2:00', lastLanding: '12:00', goldDone: '15:00' };
+    expect(repairTiming({ ...T, take: 'final' })).toEqual({ total: 930, started: 0, firstLanded: 120, reassembled: 720, gilded: 900 });
     const p = repairTiming({ ...T, take: 'preview' });
     expect(p.total).toBe(31);
     expect(p.firstLanded).toBeCloseTo(4);
@@ -136,13 +136,30 @@ describe('timing', () => {
   });
 
   it('keeps the moments in order, with a sliver of gold, however they are typed', () => {
-    const t = repairTiming({ take: 'final', finalLength: '1:00', previewLength: '0:10', firstLanding: '0:50', lastLanding: '0:20', goldDone: '2:00' });
+    const t = repairTiming({ take: 'final', finalLength: '1:00', previewLength: '0:10', startAt: '0:00', firstLanding: '0:50', lastLanding: '0:20', goldDone: '2:00' });
     expect(t.firstLanded).toBeLessThan(t.reassembled);
     expect(t.gilded).toBeGreaterThan(t.reassembled);
     expect(t.gilded).toBeLessThanOrEqual(t.total);
-    const late = repairTiming({ take: 'final', finalLength: '1:00', previewLength: '0:10', firstLanding: '0:10', lastLanding: '1:00', goldDone: '1:00' });
+    const late = repairTiming({ take: 'final', finalLength: '1:00', previewLength: '0:10', startAt: '0:00', firstLanding: '0:10', lastLanding: '1:00', goldDone: '1:00' });
     expect(late.gilded).toBe(60);
     expect(late.reassembled).toBeLessThan(60);
+  });
+
+  it('holds the frame empty until the pieces start coming in, then lands them on time', () => {
+    const Q = { ...P, take: 'final' as const, finalLength: '1:00', startAt: '0:15', firstLanding: '0:30', lastLanding: '0:45', goldDone: '0:58' };
+    const t = repairTimeline(Q, shards, geo, START);
+    expect(t.started).toBe(15);
+    for (const s of [0, 5, 10, 15]) expect(simTimeAt(t, s)).toBeCloseTo(t.start, 6);
+    expect(simTimeAt(t, 16)).toBeLessThan(t.start);
+    const back = shards.faces.filter((f) => Number.isFinite(f.release) && !t.lost.has(f.id)).map((f) => t.landed[f.id]!);
+    expect(Math.min(...back)).toBeCloseTo(30, 3);
+    expect(Math.max(...back)).toBeCloseTo(45, 3);
+    expect(timingLines(t)[0]).toBe('empty 0:00–0:15');
+  });
+
+  it('reads 0:00 as a start, not as no value', () => {
+    expect(readParams('{"startAt": "0:00"}')!.params).toEqual({ startAt: '0:00' });
+    expect(readParams('{"startAt": 0}')!.params).toEqual({ startAt: '0:00' });
   });
 
   it('lands the first and the last piece exactly when they were set', () => {
