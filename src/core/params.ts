@@ -75,13 +75,15 @@ export const DEFAULTS = {
   // kintsugi mode: the break plays in reverse and gold lacquer seals each seam
   // as its two pieces meet, coat after coat (render/lacquer.ts, kintsugi/repair.ts)
   kintsugiMode: false,
-  // timing: the whole video's length, and how it splits. The gold's speed is
-  // worked out so the last coat is done when the gold part ends.
+  // timing: the whole video's length, and moments on its clock (typed for the
+  // final video; a preview squeezes them in proportion). The gold's speed is
+  // worked out so the last coat is done when the gold is due.
   take: 'preview' as 'preview' | 'final', // which length plays and records
   finalLength: '1:00', // m:ss, the finished video
   previewLength: '0:10', // m:ss, the same video squeezed short to judge it
-  reassemble: 0.4, // share of the length for the pieces coming back together
-  holdEnd: 0.1, // share of the length the finished piece just sits at the end
+  firstLanding: '0:14', // m:ss, the first piece lands: before it, they are still flying in
+  lastLanding: '0:23', // m:ss, the last piece lands
+  goldDone: '0:54', // m:ss, the last coat is done; the finished piece holds still after it
   coats: 5, // layers of lacquer laid on each seam
   dryPause: 0.3, // pause between coats, × one coat's run (0 = wet on wet)
   lacquerWidth: 4.5, // width of one coat's stroke (px)
@@ -144,7 +146,7 @@ export const LACQUER_SURFACE_KEYS = new Set<ParamKey>([
 
 /** Kintsugi mode's timing and the lacquer's look: replay the repair, no re-simulating. */
 export const KINTSUGI_KEYS = new Set<ParamKey>([
-  'finalLength', 'previewLength', 'reassemble', 'holdEnd', 'coats', 'dryPause', 'lacquerWidth', 'lacquerLumps', 'lacquerFlow', 'lacquerEdge',
+  'finalLength', 'previewLength', 'firstLanding', 'lastLanding', 'goldDone', 'coats', 'dryPause', 'lacquerWidth', 'lacquerLumps', 'lacquerFlow', 'lacquerEdge',
   'lacquerTaper', 'lacquerPools', 'lacquerGrain', 'lostPieces', 'lacquerColor', 'lacquerShine', 'lacquerGloss', 'lacquerRelief', 'lacquerLight', 'crackFade',
   ...LACQUER_SURFACE_KEYS,
 ]);
@@ -164,7 +166,7 @@ export const CANVAS_MAX = 8192;
 export const clampCanvasDim = (v: number) => Math.max(CANVAS_MIN, Math.min(CANVAS_MAX, Math.round(+v || 0)));
 
 const COLOR_KEYS = new Set<ParamKey>(['lineColor', 'lacquerColor', 'lacquerShine', 'lacquerBase']);
-const CLOCK_KEYS = new Set<ParamKey>(['finalLength', 'previewLength']);
+const CLOCK_KEYS = new Set<ParamKey>(['finalLength', 'previewLength', 'firstLanding', 'lastLanding', 'goldDone']);
 
 /**
  * A length as people type it, in seconds: "14:00", "1:02:03", "90", "90s",
@@ -226,6 +228,23 @@ function asParamValue(k: ParamKey, v: unknown): unknown {
 /** Params that no longer exist: ignored in older "Copy params" text. */
 const REMOVED_KEYS = new Set(['driftTime', 'coatSeconds', 'flySeconds', 'flowSpeed', 'coatPause']);
 
+/**
+ * Older params set kintsugi timing as shares of the length (reassemble,
+ * holdEnd). Turned into the moments that replaced them, as near as can be
+ * told without the sim: the first piece used to land a little under half way
+ * through the reassembly share, the last a little before its end.
+ */
+function oldTiming(obj: Record<string, unknown>): Record<string, unknown> {
+  const { reassemble, holdEnd, ...rest } = obj;
+  if (typeof reassemble !== 'number' && typeof holdEnd !== 'number') return obj;
+  if ('firstLanding' in obj || 'lastLanding' in obj || 'goldDone' in obj) return rest;
+  const length = clockSeconds(typeof obj.finalLength === 'string' || typeof obj.finalLength === 'number' ? obj.finalLength : DEFAULTS.finalLength) ?? 60;
+  const share = typeof reassemble === 'number' ? Math.min(1, Math.max(0.02, reassemble)) : 0.4;
+  const hold = typeof holdEnd === 'number' ? Math.min(0.9, Math.max(0, holdEnd)) : 0.1;
+  const at = (f: number) => formatClock(Math.round(length * f));
+  return { ...rest, firstLanding: at(share * 0.45), lastLanding: at(share * 0.85), goldDone: at(1 - hold) };
+}
+
 /** JSON as people paste it: maybe in a code block, with comments, trailing commas or bare keys. */
 function looseJson(text: string): unknown {
   const from = text.indexOf('{'), to = text.lastIndexOf('}');
@@ -268,7 +287,7 @@ export function readParams(text: string): { params: Partial<Params>; ignored: st
   const obj = paramsObject(looseJson(text));
   if (!obj) return null;
   const params: Record<string, unknown> = {}, ignored: string[] = [];
-  for (const [k, v] of Object.entries(obj)) {
+  for (const [k, v] of Object.entries(oldTiming(obj))) {
     if (REMOVED_KEYS.has(k)) continue;
     const value = Object.hasOwn(DEFAULTS, k) ? asParamValue(k as ParamKey, v) : undefined;
     if (value === undefined) ignored.push(k);

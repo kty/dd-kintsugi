@@ -8,7 +8,7 @@ import { LineRenderer } from '@/render/lines';
 import { renderPorcelain, settleTime, shardExits, type ExitView } from '@/render/porcelain';
 import { Porcelain3D } from '@/render/porcelain3d';
 import { LacquerPainter } from '@/render/lacquer';
-import { repairTimeline, seamGeometry, simTimeAt, type RepairTimeline } from '@/sim/repair';
+import { repairTimeline, seamGeometry, simTimeAt, timingLines, type RepairTimeline } from '@/sim/repair';
 import { resetWidths } from '@/render/width';
 import { buildShards } from '@/sim/shards';
 import { simulate } from '@/sim/simulate';
@@ -278,12 +278,7 @@ function recordPlan() {
 function timingInfo(tl: RepairTimeline | null): string {
   if (!P.kintsugiMode) return 'kintsugi mode is off';
   if (!tl) return 'waiting for the porcelain';
-  const c = (s: number) => formatClock(Math.round(s));
-  return [
-    `pieces ${c(0)}–${c(tl.reassembled)}`,
-    `gold to ${c(tl.end)}, ${tl.speed < 10 ? tl.speed.toFixed(1) : Math.round(tl.speed)} px/s`,
-    `hold ${c(tl.end)}–${c(tl.total)}`,
-  ].join('\n');
+  return timingLines(tl).join('\n');
 }
 
 function updateRecordInfo() {

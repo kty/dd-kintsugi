@@ -76,8 +76,6 @@ export function addLookFolder(pane: Folder, P: Params): Folder {
   return fLook;
 }
 
-const pct = (v: number) => `${Math.round(v * 100)}%`;
-
 /**
  * Kintsugi mode: the repair's timing, then the lacquer's shape, then its
  * gold. `timing.info` is a read-out of when each part starts and ends.
@@ -90,9 +88,10 @@ export function addKintsugiFolder(pane: Folder, P: Params, timing: { readonly in
   fKin.addBinding(P, 'take', { label: 'play', options: { preview: 'preview', final: 'final' } });
   fKin.addBinding(P, 'finalLength', { label: 'final length' });
   fKin.addBinding(P, 'previewLength', { label: 'preview length' });
-  fKin.addBinding(P, 'reassemble', { ...PARAM_BOUNDS.reassemble, label: 'reassemble', format: pct });
-  fKin.addBinding(P, 'holdEnd', { ...PARAM_BOUNDS.holdEnd, label: 'hold at end', format: pct });
-  fKin.addBinding(timing, 'info', { readonly: true, multiline: true, rows: 3, label: 'timing', interval: 250 });
+  fKin.addBinding(P, 'firstLanding', { label: 'first piece lands' });
+  fKin.addBinding(P, 'lastLanding', { label: 'last piece lands' });
+  fKin.addBinding(P, 'goldDone', { label: 'gold done' });
+  fKin.addBinding(timing, 'info', { readonly: true, multiline: true, rows: 4, label: 'timing', interval: 250 });
   fKin.addBinding(P, 'coats', { ...PARAM_BOUNDS.coats, label: 'coats' });
   fKin.addBinding(P, 'dryPause', { ...PARAM_BOUNDS.dryPause, label: 'pause between coats' });
   fKin.addBinding(P, 'lacquerWidth', { ...PARAM_BOUNDS.lacquerWidth, label: 'coat width' });
