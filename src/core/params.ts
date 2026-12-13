@@ -1,4 +1,6 @@
 export type MediaFit = 'contain' | 'cover';
+/** How the gold is shaded: 'metal' reflects a studio around it; 'classic' is the first, emboss-like look, kept to compare. */
+export type LacquerShading = 'metal' | 'classic';
 
 export const DEFAULTS = {
   // canvas: fixed render resolution (px), scaled to fit the window
@@ -95,6 +97,23 @@ export const DEFAULTS = {
   lacquerGloss: 0.45, // highlight strength
   lacquerRelief: 0.4, // how raised and rounded the lacquer looks
   lacquerLight: 135, // where the light comes from (deg, 0 = right, 90 = top)
+  // the gold's surface (render/lacquerShader.ts): 'metal' shading only, except the light
+  lacquerShading: 'metal' as LacquerShading,
+  lacquerHeight: 2.5, // how far the gold stands above the pieces (px); below 0 it sits sunk in the seam
+  lacquerShoulder: 7, // how far in from the edge the gold reaches its full height (px): small = flat top, sharp edge
+  lacquerRim: 0, // a raised lip along the edge, where the lacquer dried first
+  lacquerRoughness: 0.3, // 0 = mirror polish, 1 = matte, satin in between
+  lacquerElevation: 40, // how high the light stands over the piece (deg): low = long shadows, raking highlights
+  lacquerSweep: 0, // how far the studio turns over the whole video (deg): highlights glide along the gold
+  lacquerRipple: 0.2, // slow waves in the lacquer's surface
+  lacquerBrush: 0.15, // brush streaks running along the gold
+  lacquerPowder: 0, // gold powder: fine glints that twinkle as the light moves
+  lacquerLeaf: 0, // gold leaf: crinkled sheets, with dark specks where the leaf tore
+  lacquerPatina: 0.2, // patches of warmer, paler, duller gold
+  lacquerTexture: 1, // size of the ripple, streaks, powder and leaf
+  lacquerShadow: 0.5, // shadow the raised gold casts on the pieces and on itself
+  lacquerBase: '#3a1a0e', // the dark urushi lacquer under the gold
+  lacquerBaseEdge: 0.6, // how wide the dark lacquer shows along the gold's edge (px)
   crackFade: 0.15, // crack lines in kintsugi mode (0 = hidden, 1 = as set in Look)
 
   // playback
@@ -112,10 +131,22 @@ export const LOOK_KEYS = new Set<ParamKey>([
 ]);
 export const PLAYBACK_KEYS = new Set<ParamKey>(['playbackSpeed', 'autoLoop', 'holdSeconds', 'replayOnEdit', 'designMode', 'kintsugiMode', 'take']);
 
+/**
+ * The gold's surface: how it is shaded, not where it lies. Changing one only
+ * re-shades; the lacquer map stays as it is. What a gold look (LACQUER_LOOKS) sets.
+ */
+export const LACQUER_SURFACE_KEYS = new Set<ParamKey>([
+  'lacquerShading', 'lacquerColor', 'lacquerShine', 'lacquerGloss', 'lacquerRelief', 'lacquerLight',
+  'lacquerHeight', 'lacquerShoulder', 'lacquerRim', 'lacquerRoughness', 'lacquerElevation', 'lacquerSweep',
+  'lacquerRipple', 'lacquerBrush', 'lacquerPowder', 'lacquerLeaf', 'lacquerPatina', 'lacquerTexture',
+  'lacquerShadow', 'lacquerBase', 'lacquerBaseEdge',
+]);
+
 /** Kintsugi mode's timing and the lacquer's look: replay the repair, no re-simulating. */
 export const KINTSUGI_KEYS = new Set<ParamKey>([
   'finalLength', 'previewLength', 'reassemble', 'holdEnd', 'coats', 'dryPause', 'lacquerWidth', 'lacquerLumps', 'lacquerFlow', 'lacquerEdge',
   'lacquerTaper', 'lacquerPools', 'lacquerGrain', 'lostPieces', 'lacquerColor', 'lacquerShine', 'lacquerGloss', 'lacquerRelief', 'lacquerLight', 'crackFade',
+  ...LACQUER_SURFACE_KEYS,
 ]);
 
 /** Drift values that hold every shard at rest: what crack design mode renders with. */
@@ -132,7 +163,7 @@ export const CANVAS_MIN = 64;
 export const CANVAS_MAX = 8192;
 export const clampCanvasDim = (v: number) => Math.max(CANVAS_MIN, Math.min(CANVAS_MAX, Math.round(+v || 0)));
 
-const COLOR_KEYS = new Set<ParamKey>(['lineColor', 'lacquerColor', 'lacquerShine']);
+const COLOR_KEYS = new Set<ParamKey>(['lineColor', 'lacquerColor', 'lacquerShine', 'lacquerBase']);
 const CLOCK_KEYS = new Set<ParamKey>(['finalLength', 'previewLength']);
 
 /**
@@ -166,6 +197,7 @@ export function formatClock(seconds: number): string {
 function asParamValue(k: ParamKey, v: unknown): unknown {
   if (k === 'mediaFit') return v === 'contain' || v === 'cover' ? v : undefined;
   if (k === 'take') return v === 'preview' || v === 'final' ? v : undefined;
+  if (k === 'lacquerShading') return v === 'metal' || v === 'classic' ? v : undefined;
   if (CLOCK_KEYS.has(k)) {
     const s = typeof v === 'number' || typeof v === 'string' ? clockSeconds(v) : null;
     return s === null ? undefined : formatClock(s);

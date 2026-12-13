@@ -20,10 +20,16 @@ import type { Rect } from '../media';
 import { simplePolygons, type Face, type Shards } from '../sim/shards';
 import { shardPose3D, type Porcelain3DParams } from '../sim/drift';
 import type { Params } from '../core/params';
-import { LACQUER_VERT, LACQUER_FRAG } from './lacquerShader';
+import { LACQUER_VERT, LACQUER_FRAG, LACQUER_FRAG_CLASSIC } from './lacquerShader';
+import { LacquerDistance } from './lacquerDistance';
 
 export type LacquerLook = Pick<Params,
-  'coats' | 'lacquerEdge' | 'lacquerGrain' | 'lacquerColor' | 'lacquerShine' | 'lacquerGloss' | 'lacquerRelief' | 'lacquerLight'>;
+  'coats' | 'lacquerEdge' | 'lacquerGrain' | 'lacquerColor' | 'lacquerShine' | 'lacquerGloss' | 'lacquerRelief' | 'lacquerLight'
+  | 'lacquerShading' | 'lacquerHeight' | 'lacquerShoulder' | 'lacquerRim' | 'lacquerRoughness' | 'lacquerElevation' | 'lacquerSweep'
+  | 'lacquerRipple' | 'lacquerBrush' | 'lacquerPowder' | 'lacquerLeaf' | 'lacquerPatina' | 'lacquerTexture' | 'lacquerShadow'
+  | 'lacquerBase' | 'lacquerBaseEdge'>;
+
+type LacquerMesh = THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>;
 
 const FOV = 30;
 
@@ -62,7 +68,9 @@ export class Porcelain3D {
   /** seed of the current build: picks each shard's tumble (tumbleOf) */
   private seed = 0;
   /** kintsugi mode's gold: a sheet over the whole canvas, drawn where the lacquer map says so */
-  private lacquer: { mesh: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>; tex: THREE.CanvasTexture } | null = null;
+  private lacquer: { mesh: LacquerMesh; tex: THREE.CanvasTexture; metal: THREE.ShaderMaterial; classic: THREE.ShaderMaterial } | null = null;
+  /** the metal gold's distance from its edge, worked out from the lacquer map */
+  private lacquerDist: LacquerDistance | null = null;
   private lineOpacity = 1;
   private bodiesShown = true;
   private readonly ownsRenderer: boolean;
@@ -132,21 +140,19 @@ export class Porcelain3D {
       return;
     }
     if (this.lacquer?.tex.image !== map) {
-      if (this.lacquer) { this.scene.remove(this.lacquer.mesh); this.lacquer.mesh.geometry.dispose(); this.lacquer.mesh.material.dispose(); this.lacquer.tex.dispose(); }
+      this.releaseLacquer();
       const tex = new THREE.CanvasTexture(map);
       tex.colorSpace = THREE.NoColorSpace;
       tex.generateMipmaps = false;
       tex.minFilter = THREE.LinearFilter;
-      const mat = new THREE.ShaderMaterial({
+      const common = { uMap: { value: tex }, uTexel: { value: new THREE.Vector2() }, uGrain: { value: 0 }, uLevel: { value: 0.1 } };
+      const classic = new THREE.ShaderMaterial({
         vertexShader: LACQUER_VERT,
-        fragmentShader: LACQUER_FRAG,
+        fragmentShader: LACQUER_FRAG_CLASSIC,
         transparent: true,
         depthWrite: false,
         uniforms: {
-          uMap: { value: tex },
-          uTexel: { value: new THREE.Vector2() },
-          uGrain: { value: 0 },
-          uLevel: { value: 0.1 },
+          ...common,
           uRelief: { value: 1 },
           uGloss: { value: 0.7 },
           uColor: { value: new THREE.Color() },
@@ -154,32 +160,103 @@ export class Porcelain3D {
           uLight: { value: new THREE.Vector3(0, 0, 1) },
         },
       });
-      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), mat);
+      this.lacquerDist ??= new LacquerDistance(this.renderer);
+      this.lacquerDist.invalidate();
+      const metal = new THREE.ShaderMaterial({
+        vertexShader: LACQUER_VERT,
+        fragmentShader: LACQUER_FRAG,
+        transparent: true,
+        depthWrite: false,
+        uniforms: {
+          ...common,
+          uDist: { value: this.lacquerDist.texture },
+          uCanvas: { value: new THREE.Vector2(1, 1) },
+          uCamDist: { value: 1 },
+          uHeight: { value: 1 }, uShoulder: { value: 4 }, uRim: { value: 0 }, uRough: { value: 0.3 }, uGloss: { value: 1 },
+          uColor: { value: new THREE.Color() }, uShine: { value: new THREE.Color() }, uBase: { value: new THREE.Color() },
+          uBaseEdge: { value: 0 },
+          uL: { value: new THREE.Vector3(0, 0, 1) },
+          uRipple: { value: 0 }, uBrush: { value: 0 }, uPowder: { value: 0 }, uLeaf: { value: 0 }, uPatina: { value: 0 },
+          uScale: { value: 1 }, uShadow: { value: 0 },
+        },
+      });
+      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), metal);
       mesh.renderOrder = 1;
       this.scene.add(mesh);
-      this.lacquer = { mesh, tex };
+      this.lacquer = { mesh, tex, metal, classic };
       this.fitLacquer();
     }
     this.lacquer.mesh.visible = true;
   }
 
-  /** The lacquer's look; `mapDirty` = the map was repainted since the last call. */
-  updateLacquer(L: LacquerLook, mapDirty: boolean): void {
+  /**
+   * The lacquer's look; `mapDirty` = the map was repainted since the last
+   * call. `progress` is how far through the video this frame is (0..1): the
+   * studio turns by `lacquerSweep` over it.
+   */
+  updateLacquer(L: LacquerLook, mapDirty: boolean, progress = 0.5): void {
     if (!this.lacquer) return;
-    const { tex, mesh } = this.lacquer;
-    if (mapDirty) tex.needsUpdate = true;
-    const u = mesh.material.uniforms;
+    const { tex, mesh, metal, classic } = this.lacquer;
+    if (mapDirty) { tex.needsUpdate = true; this.lacquerDist?.invalidate(); }
     const img = tex.image as HTMLCanvasElement;
-    (u.uTexel!.value as THREE.Vector2).set(1 / Math.max(1, img.width), 1 / Math.max(1, img.height));
     // the edge level counts in coats: a single coat already shows as a thin line
-    u.uLevel!.value = Math.max(0.004, L.lacquerEdge / Math.max(1, Math.round(L.coats)));
-    u.uRelief!.value = L.lacquerRelief;
+    const level = Math.max(0.004, L.lacquerEdge / Math.max(1, Math.round(L.coats)));
+    // the material uniforms share uMap, uTexel, uGrain and uLevel
+    const u = classic.uniforms;
+    (u.uTexel!.value as THREE.Vector2).set(1 / Math.max(1, img.width), 1 / Math.max(1, img.height));
+    u.uLevel!.value = level;
     u.uGrain!.value = L.lacquerGrain;
-    u.uGloss!.value = L.lacquerGloss;
-    (u.uColor!.value as THREE.Color).set(L.lacquerColor);
-    (u.uShine!.value as THREE.Color).set(L.lacquerShine);
-    const a = L.lacquerLight * DEG;
-    (u.uLight!.value as THREE.Vector3).set(Math.cos(a), Math.sin(a), 1.1).normalize();
+
+    if (L.lacquerShading === 'classic') {
+      mesh.material = classic;
+      u.uRelief!.value = L.lacquerRelief;
+      u.uGloss!.value = L.lacquerGloss;
+      (u.uColor!.value as THREE.Color).set(L.lacquerColor);
+      (u.uShine!.value as THREE.Color).set(L.lacquerShine);
+      const a = L.lacquerLight * DEG;
+      (u.uLight!.value as THREE.Vector3).set(Math.cos(a), Math.sin(a), 1.1).normalize();
+      return;
+    }
+
+    mesh.material = metal;
+    const dist = this.lacquerDist!;
+    if (mapDirty) tex.needsUpdate = true;
+    // the distance pass reads the map from the GPU: upload a repainted one first
+    if (tex.needsUpdate) this.renderer.initTexture(tex);
+    dist.update(tex, img.width, img.height, level, L.lacquerGrain, this.W, this.H);
+    const m = metal.uniforms;
+    m.uDist!.value = dist.texture;
+    (m.uCanvas!.value as THREE.Vector2).set(this.W, this.H);
+    m.uCamDist!.value = this.camDist;
+    m.uHeight!.value = L.lacquerHeight;
+    m.uShoulder!.value = L.lacquerShoulder;
+    m.uRim!.value = L.lacquerRim;
+    m.uRough!.value = L.lacquerRoughness;
+    m.uGloss!.value = L.lacquerGloss;
+    (m.uColor!.value as THREE.Color).set(L.lacquerColor);
+    (m.uShine!.value as THREE.Color).set(L.lacquerShine);
+    (m.uBase!.value as THREE.Color).set(L.lacquerBase);
+    m.uBaseEdge!.value = L.lacquerBaseEdge;
+    m.uRipple!.value = L.lacquerRipple;
+    m.uBrush!.value = L.lacquerBrush;
+    m.uPowder!.value = L.lacquerPowder;
+    m.uLeaf!.value = L.lacquerLeaf;
+    m.uPatina!.value = L.lacquerPatina;
+    m.uScale!.value = Math.max(0.05, L.lacquerTexture);
+    m.uShadow!.value = L.lacquerShadow;
+    const az = (L.lacquerLight + L.lacquerSweep * (Math.min(1, Math.max(0, progress)) - 0.5)) * DEG;
+    const el = Math.min(89.5, Math.max(1, L.lacquerElevation)) * DEG;
+    (m.uL!.value as THREE.Vector3).set(Math.cos(az) * Math.cos(el), Math.sin(az) * Math.cos(el), Math.sin(el));
+  }
+
+  private releaseLacquer() {
+    if (!this.lacquer) return;
+    this.scene.remove(this.lacquer.mesh);
+    this.lacquer.mesh.geometry.dispose();
+    this.lacquer.metal.dispose();
+    this.lacquer.classic.dispose();
+    this.lacquer.tex.dispose();
+    this.lacquer = null;
   }
 
   /** How strongly the crack lines show on the pieces (kintsugi mode tones them down). */
@@ -344,7 +421,9 @@ export class Porcelain3D {
     this.releaseMedia();
     this.lineTex?.dispose();
     this.lineTex = null;
-    if (this.lacquer) { this.scene.remove(this.lacquer.mesh); this.lacquer.mesh.geometry.dispose(); this.lacquer.mesh.material.dispose(); this.lacquer.tex.dispose(); this.lacquer = null; }
+    this.releaseLacquer();
+    this.lacquerDist?.dispose();
+    this.lacquerDist = null;
     if (this.ownsRenderer) this.renderer.dispose();
   }
 }

@@ -187,7 +187,7 @@ function drawRepairFrame(sim: Sim, tl: RepairTimeline) {
   p3d.setLineOpacity(P.crackFade);
   const mapDirty = lacquer.paint(P, seamGeometry(sim, sim.shards!), tl, repairT, porcelain.rect(P, view.W, view.H), sim.shards!.faces);
   p3d.setLacquer(lacquer.canvas);
-  p3d.updateLacquer(P, mapDirty);
+  p3d.updateLacquer(P, mapDirty, repairT / Math.max(1e-6, tl.total));
   // lost pieces never come back: their holes fill with lacquer instead
   const shown = exits(sim);
   for (const id of tl.lost) shown[id] = -Infinity;

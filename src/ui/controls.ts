@@ -4,7 +4,7 @@
 
 import { createPane, type KeysConfig } from '@kty/tweakpane-plus';
 import { PARAM_BOUNDS } from '@/core/bounds';
-import { CANVAS_KEYS, DEFAULTS, DRIFT_KEYS, KINTSUGI_KEYS, LOOK_KEYS, PANE_ID, PLAYBACK_KEYS, SCENE_3D_KEYS, type ParamKey, type Params } from '@/core/params';
+import { CANVAS_KEYS, DEFAULTS, DRIFT_KEYS, KINTSUGI_KEYS, LACQUER_SURFACE_KEYS, LOOK_KEYS, PANE_ID, PLAYBACK_KEYS, SCENE_3D_KEYS, type ParamKey, type Params } from '@/core/params';
 import type { Quality } from '@/lib/recorder';
 import { addDriftMotion, addDriftTurn, addKintsugiFolder, addLookFolder, addModes, addShapeFolders, addThickness, presetRecipes } from './simPanel';
 import { APP_DEFAULTS } from '@/core/presets';
@@ -100,6 +100,7 @@ export function createControls(container: HTMLElement, P: Params, state: Control
     else if (DRIFT_KEYS.has(k)) keys[k] = {}; // read every frame, nothing to rebuild
     else if (SCENE_3D_KEYS.has(k)) keys[k] = { effect: () => h.rebuild3D() };
     else if (LOOK_KEYS.has(k)) keys[k] = { effect: redraw };
+    else if (LACQUER_SURFACE_KEYS.has(k)) keys[k] = {}; // the gold's shading: read every frame
     else if (KINTSUGI_KEYS.has(k)) keys[k] = { effect: () => h.kintsugiLook() };
     else keys[k] = { effect: rebuild, covers: [redraw] };
   }
@@ -152,7 +153,7 @@ export function createControls(container: HTMLElement, P: Params, state: Control
   addShapeFolders(pane, P);
 
   addLookFolder(pane, P);
-  addKintsugiFolder(pane, P, state.timing);
+  addKintsugiFolder(pane, P, state.timing, (patch, label) => ui.set(patch, { label }));
 
   const fPorc = pane.addFolder({ title: 'Porcelain & shards', expanded: false });
   fPorc.addBinding(state.media, 'file', { readonly: true, label: 'media' });

@@ -7,6 +7,7 @@
 import { createPane, type KeysConfig, type PaneKit, type PlusContainer } from '@kty/tweakpane-plus';
 import { CANVAS_KEYS, DEFAULTS, DRIFT_KEYS, KINTSUGI_KEYS, LOOK_KEYS, pasteNote, PLAYBACK_KEYS, readParams, presetPatch, SCENE_3D_KEYS, type ParamKey, type Params } from '../core/params';
 import { PRESETS, surpriseValues } from '../core/presets';
+import { LACQUER_LOOKS, matchLacquerLook } from '../core/lacquerLooks';
 import { PARAM_BOUNDS } from '../core/bounds';
 import { attachTips } from './tips';
 
@@ -80,8 +81,10 @@ const pct = (v: number) => `${Math.round(v * 100)}%`;
 /**
  * Kintsugi mode: the repair's timing, then the lacquer's shape, then its
  * gold. `timing.info` is a read-out of when each part starts and ends.
+ * `apply` sets a gold look's params (ui.set, so it is one undo step); without
+ * it they are written into P.
  */
-export function addKintsugiFolder(pane: Folder, P: Params, timing: { readonly info: string }): Folder {
+export function addKintsugiFolder(pane: Folder, P: Params, timing: { readonly info: string }, apply?: (patch: Partial<Params>, label: string) => void): Folder {
   const fKin = pane.addFolder({ title: 'Kintsugi', expanded: false });
   // timing: how long the video is and how it splits; the read-out does the maths
   fKin.addBinding(P, 'take', { label: 'play', options: { preview: 'preview', final: 'final' } });
@@ -100,13 +103,62 @@ export function addKintsugiFolder(pane: Folder, P: Params, timing: { readonly in
   fKin.addBinding(P, 'lacquerPools', { ...PARAM_BOUNDS.lacquerPools, label: 'junction webs' });
   fKin.addBinding(P, 'lacquerGrain', { ...PARAM_BOUNDS.lacquerGrain, label: 'ragged edge' });
   fKin.addBinding(P, 'lostPieces', { ...PARAM_BOUNDS.lostPieces, label: 'lost pieces px²' });
-  fKin.addBinding(P, 'lacquerColor', { label: 'gold' });
-  fKin.addBinding(P, 'lacquerShine', { label: 'highlight' });
-  fKin.addBinding(P, 'lacquerGloss', { ...PARAM_BOUNDS.lacquerGloss, label: 'gloss' });
-  fKin.addBinding(P, 'lacquerRelief', { ...PARAM_BOUNDS.lacquerRelief, label: 'relief' });
-  fKin.addBinding(P, 'lacquerLight', { ...PARAM_BOUNDS.lacquerLight, label: 'light from°' });
   fKin.addBinding(P, 'crackFade', { ...PARAM_BOUNDS.crackFade, label: 'crack lines' });
+  addGoldFolder(fKin, P, apply);
   return fKin;
+}
+
+const CUSTOM = '(custom)';
+
+/**
+ * The gold's surface: a gold look to start from (or to compare: Classic is
+ * the first, emboss-like shading), then its shading, profile, texture and
+ * shadow.
+ */
+export function addGoldFolder(parent: Folder, P: Params, apply?: (patch: Partial<Params>, label: string) => void): Folder {
+  const f = parent.addFolder({ title: 'Gold surface', expanded: true });
+  const pick = { goldLook: matchLacquerLook(P) ?? CUSTOM };
+  const names = [CUSTOM, ...Object.keys(LACQUER_LOOKS)];
+  const lookBinding = f.addBinding(pick, 'goldLook', { label: 'gold look', options: Object.fromEntries(names.map((n) => [n, n])) });
+  let syncing = false;
+  lookBinding.on('change', (ev) => {
+    if (syncing || ev.value === CUSTOM) return;
+    const look = LACQUER_LOOKS[ev.value as keyof typeof LACQUER_LOOKS] as Partial<Params> | undefined;
+    if (!look) return;
+    if (apply) apply(look, `Gold look: ${ev.value}`);
+    else { Object.assign(P, look); parent.refresh?.(); }
+  });
+  // follow the params: a look edited by hand is custom
+  f.on('change', () => {
+    const now = matchLacquerLook(P) ?? CUSTOM;
+    if (now === pick.goldLook) return;
+    pick.goldLook = now;
+    syncing = true;
+    lookBinding.refresh();
+    syncing = false;
+  });
+  f.addBinding(P, 'lacquerShading', { label: 'shading', options: { metal: 'metal', classic: 'classic' } });
+  f.addBinding(P, 'lacquerColor', { label: 'gold' });
+  f.addBinding(P, 'lacquerShine', { label: 'highlight' });
+  f.addBinding(P, 'lacquerGloss', { ...PARAM_BOUNDS.lacquerGloss, label: 'gloss' });
+  f.addBinding(P, 'lacquerRoughness', { ...PARAM_BOUNDS.lacquerRoughness, label: 'roughness' });
+  f.addBinding(P, 'lacquerLight', { ...PARAM_BOUNDS.lacquerLight, label: 'light from°' });
+  f.addBinding(P, 'lacquerElevation', { ...PARAM_BOUNDS.lacquerElevation, label: 'light height°' });
+  f.addBinding(P, 'lacquerSweep', { ...PARAM_BOUNDS.lacquerSweep, label: 'light sweep°' });
+  f.addBinding(P, 'lacquerRelief', { ...PARAM_BOUNDS.lacquerRelief, label: 'relief (classic)' });
+  f.addBinding(P, 'lacquerHeight', { ...PARAM_BOUNDS.lacquerHeight, label: 'height px' });
+  f.addBinding(P, 'lacquerShoulder', { ...PARAM_BOUNDS.lacquerShoulder, label: 'shoulder px' });
+  f.addBinding(P, 'lacquerRim', { ...PARAM_BOUNDS.lacquerRim, label: 'rim' });
+  f.addBinding(P, 'lacquerRipple', { ...PARAM_BOUNDS.lacquerRipple, label: 'ripple' });
+  f.addBinding(P, 'lacquerBrush', { ...PARAM_BOUNDS.lacquerBrush, label: 'brush streaks' });
+  f.addBinding(P, 'lacquerPowder', { ...PARAM_BOUNDS.lacquerPowder, label: 'powder' });
+  f.addBinding(P, 'lacquerLeaf', { ...PARAM_BOUNDS.lacquerLeaf, label: 'leaf' });
+  f.addBinding(P, 'lacquerPatina', { ...PARAM_BOUNDS.lacquerPatina, label: 'patina' });
+  f.addBinding(P, 'lacquerTexture', { ...PARAM_BOUNDS.lacquerTexture, label: 'texture size' });
+  f.addBinding(P, 'lacquerShadow', { ...PARAM_BOUNDS.lacquerShadow, label: 'shadow' });
+  f.addBinding(P, 'lacquerBase', { label: 'urushi' });
+  f.addBinding(P, 'lacquerBaseEdge', { ...PARAM_BOUNDS.lacquerBaseEdge, label: 'urushi edge px' });
+  return f;
 }
 
 /** The 3D slabs' thickness. */
@@ -250,7 +302,7 @@ export function createSimPanel(container: HTMLElement, P: Params, h: SimPanelHan
   addShapeFolders(pane, P);
   if (opts.full) {
     addLookFolder(pane, P);
-    addKintsugiFolder(pane, P, opts.full.timing);
+    addKintsugiFolder(pane, P, opts.full.timing, (patch, label) => ui.set(patch, { label }));
   }
   const fDrift = pane.addFolder({ title: 'Shard drift', expanded: false });
   addDriftMotion(fDrift, P);
