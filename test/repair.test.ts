@@ -140,6 +140,16 @@ describe('timing', () => {
     expect(t.gilded).toBeLessThanOrEqual(t.total);
   });
 
+  it('lets the pieces take the whole length, the gold then running to the very end', () => {
+    const t = repairTiming({ take: 'final', finalLength: '16:30', previewLength: '0:10', reassemble: 1, holdEnd: 0.04 });
+    expect(t).toEqual({ total: 990, reassembled: 990, gilded: 990 });
+    const Q = { ...P, take: 'final' as const, finalLength: '16:30', reassemble: 1 };
+    const full = repairTimeline(Q, shards, geo, START);
+    // the last piece still lands before the end, so every coat gets done in time
+    expect(Math.max(...full.landed)).toBeLessThan(990);
+    expect(Number.isFinite(full.speed)).toBe(true);
+  });
+
   it('lands the last coat exactly when the gold part ends, in a preview and in a 14-minute final', () => {
     for (const take of ['preview', 'final'] as const) {
       const Q = { ...P, take, finalLength: '14:00' };

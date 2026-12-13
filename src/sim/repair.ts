@@ -29,7 +29,7 @@ export interface RepairTiming {
 export function repairTiming(P: Pick<RepairParams, 'take' | 'finalLength' | 'previewLength' | 'reassemble' | 'holdEnd'>): RepairTiming {
   const total = Math.max(1, clockSeconds(P.take === 'final' ? P.finalLength : P.previewLength) ?? 10);
   const share = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, Number.isFinite(v) ? v : lo));
-  const reassembled = total * share(P.reassemble, 0.02, 0.95);
+  const reassembled = total * share(P.reassemble, 0.02, 1);
   // the gold gets at least a sliver, however the shares are set
   const gilded = Math.max(Math.min(total, reassembled + total * 0.03), total * (1 - share(P.holdEnd, 0, 0.9)));
   return { total, reassembled, gilded };

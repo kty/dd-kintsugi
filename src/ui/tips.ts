@@ -104,7 +104,7 @@ export const TIPS: Record<string, Tip> = {
   take: { d: 'Which length plays here and gets recorded. Preview squeezes the whole video into the preview length, with every part in the same proportion, so you can judge it in seconds; final is the real thing.' },
   finalLength: { d: 'The finished video\'s length, hold included: type it as minutes:seconds (14:00), or as 90s, 2 min.' },
   previewLength: { d: 'The preview\'s length: the same video, squeezed short to judge it quickly.' },
-  reassemble: { d: 'How much of the length the pieces take to come back together. They rush in from far away and slow down as they land; the gold starts on each seam as soon as its two pieces touch.', hi: 'a slow, drawn-out return', lo: 'pieces snap back fast, most of the time is gold' },
+  reassemble: { d: 'How much of the length the break plays backwards. The first part of it is the pieces still flying in from far away, so the first ones land well after it starts, and the last a little before it ends. The gold starts on each seam as soon as its two pieces touch.', hi: 'a slow, drawn-out return', lo: 'pieces snap back fast, most of the time is gold' },
   holdEnd: { d: 'How much of the length the finished piece just sits still at the end, after the last coat.', hi: 'a long look at the result', lo: 'ends as the gold does' },
   timing: { d: 'When each part starts and ends, for the length that plays now, and how fast the gold flows to get every coat done in time.' },
   coats: { d: 'How many layers of lacquer go on each seam. Every coat makes the gold wider and more raised. More coats in the same time make the gold run faster.', hi: 'thick, heavily built-up gold', lo: 'one thin coat' },
