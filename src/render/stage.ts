@@ -46,6 +46,12 @@ export interface StageDraw {
   porcelain?: boolean;
   /** How much thicker the lines are drawn than the params say. Default 1. */
   lineScale?: number;
+  /**
+   * Also draw the same frame with no lines and no lacquer into `plainTarget`:
+   * the bare pieces, for a host that reads the picture's light and dark (a
+   * relief) and wants the marks left out of it. Costs a second render.
+   */
+  plain?: boolean;
 }
 
 /** The params a frame is drawn with: the host's, the lines' widths scaled. */
@@ -56,6 +62,8 @@ const keyOf = (P: Params, keys: Iterable<ParamKey>) => [...keys].map((k) => P[k]
 export class KintsugiStage {
   /** the picture: what a host samples */
   readonly target: THREE.WebGLRenderTarget;
+  /** the picture without its lines and lacquer: drawn only when a draw asks for `plain`, made when first asked for */
+  private plainRT: THREE.WebGLRenderTarget | null = null;
   private readonly lineCanvas = document.createElement('canvas');
   private readonly lineCtx = this.lineCanvas.getContext('2d')!;
   /** the params the line renderer reads: refreshed in place every frame */
@@ -75,6 +83,23 @@ export class KintsugiStage {
   private linesLook = '';
   private lacquerLook = '';
   private tl: { key: string; tl: RepairTimeline } | null = null;
+
+  /**
+   * The last frame drawn with `plain`: the pieces alone, no lines, no
+   * lacquer. Made, as the target's twin, the first time it is asked for.
+   */
+  get plainTarget(): THREE.WebGLRenderTarget {
+    return (this.plainRT ??= this.target.clone());
+  }
+
+  /** Draws the frame just drawn again without its marks, into `plainTarget`, then puts them back. */
+  private renderPlain(lineOpacity: number, lacquer: HTMLCanvasElement | null): void {
+    this.p3d.setLineOpacity(0);
+    this.p3d.setLacquer(null);
+    this.p3d.render(false, this.plainTarget);
+    this.p3d.setLineOpacity(lineOpacity);
+    this.p3d.setLacquer(lacquer);
+  }
 
   constructor(renderer: THREE.WebGLRenderer, opts: StageOptions) {
     this.W = opts.width;
@@ -189,6 +214,7 @@ export class KintsugiStage {
     const exits = draw.porcelain === false ? noExits(this.shards) : shardExits(RP, this.shards, { ...this.exitView(P), duration: this.sim.duration });
     this.p3d.update(draw.porcelain === false ? 0 : time, RP, exits);
     this.p3d.render(dirty, this.target);
+    if (draw.plain) this.renderPlain(1, null);
   }
 
   /**
@@ -218,11 +244,13 @@ export class KintsugiStage {
     for (const id of tl.lost) shown[id] = -Infinity;
     this.p3d.update(porcelain ? simTimeAt(tl, at) : 0, P, shown);
     this.p3d.render(dirty, this.target);
+    if (draw.plain) this.renderPlain(P.crackFade, this.lacquer.canvas);
   }
 
   dispose(): void {
     this.p3d.dispose();
     this.target.dispose();
+    this.plainRT?.dispose();
   }
 }
 
