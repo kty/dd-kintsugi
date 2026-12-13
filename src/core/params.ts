@@ -81,6 +81,7 @@ export const DEFAULTS = {
   take: 'preview' as 'preview' | 'final', // which length plays and records
   finalLength: '1:00', // m:ss, the finished video
   previewLength: '0:10', // m:ss, the same video squeezed short to judge it
+  startAt: '0:00', // m:ss, the pieces start coming in: before it, the frame is empty
   firstLanding: '0:14', // m:ss, the first piece lands: before it, they are still flying in
   lastLanding: '0:23', // m:ss, the last piece lands
   goldDone: '0:54', // m:ss, the last coat is done; the finished piece holds still after it
@@ -146,7 +147,7 @@ export const LACQUER_SURFACE_KEYS = new Set<ParamKey>([
 
 /** Kintsugi mode's timing and the lacquer's look: replay the repair, no re-simulating. */
 export const KINTSUGI_KEYS = new Set<ParamKey>([
-  'finalLength', 'previewLength', 'firstLanding', 'lastLanding', 'goldDone', 'coats', 'dryPause', 'lacquerWidth', 'lacquerLumps', 'lacquerFlow', 'lacquerEdge',
+  'finalLength', 'previewLength', 'startAt', 'firstLanding', 'lastLanding', 'goldDone', 'coats', 'dryPause', 'lacquerWidth', 'lacquerLumps', 'lacquerFlow', 'lacquerEdge',
   'lacquerTaper', 'lacquerPools', 'lacquerGrain', 'lostPieces', 'lacquerColor', 'lacquerShine', 'lacquerGloss', 'lacquerRelief', 'lacquerLight', 'crackFade',
   ...LACQUER_SURFACE_KEYS,
 ]);
@@ -166,7 +167,9 @@ export const CANVAS_MAX = 8192;
 export const clampCanvasDim = (v: number) => Math.max(CANVAS_MIN, Math.min(CANVAS_MAX, Math.round(+v || 0)));
 
 const COLOR_KEYS = new Set<ParamKey>(['lineColor', 'lacquerColor', 'lacquerShine', 'lacquerBase']);
-const CLOCK_KEYS = new Set<ParamKey>(['finalLength', 'previewLength', 'firstLanding', 'lastLanding', 'goldDone']);
+const CLOCK_KEYS = new Set<ParamKey>(['finalLength', 'previewLength', 'startAt', 'firstLanding', 'lastLanding', 'goldDone']);
+/** Clock params that can be 0:00: a moment, not a length. */
+const ZERO_CLOCK_KEYS = new Set<ParamKey>(['startAt']);
 
 /**
  * A length as people type it, in seconds: "14:00", "1:02:03", "90", "90s",
@@ -202,6 +205,7 @@ function asParamValue(k: ParamKey, v: unknown): unknown {
   if (k === 'lacquerShading') return v === 'metal' || v === 'classic' ? v : undefined;
   if (CLOCK_KEYS.has(k)) {
     const s = typeof v === 'number' || typeof v === 'string' ? clockSeconds(v) : null;
+    if (s === null && ZERO_CLOCK_KEYS.has(k) && (v === 0 || (typeof v === 'string' && /^\s*0+(\.0+)?(:0+(\.0+)?){0,2}\s*s?\s*$/.test(v)))) return '0:00';
     return s === null ? undefined : formatClock(s);
   }
   if (COLOR_KEYS.has(k)) {

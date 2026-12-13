@@ -104,6 +104,7 @@ export const TIPS: Record<string, Tip> = {
   take: { d: 'Which length plays here and gets recorded. Preview squeezes the whole video into the preview length, with every part in the same proportion, so you can judge it in seconds; final is the real thing.' },
   finalLength: { d: 'The finished video\'s length, hold included: type it as minutes:seconds (14:00), or as 90s, 2 min.' },
   previewLength: { d: 'The preview\'s length: the same video, squeezed short to judge it quickly.' },
+  startAt: { d: 'When the pieces start coming in, on the final video\'s clock (0:15). Before it the frame is empty. 0:00 starts straight away.' },
   firstLanding: { d: 'When the first piece lands, on the final video\'s clock (2:00). Before it, the pieces are still flying in from far away. A preview squeezes it in proportion.' },
   lastLanding: { d: 'When the last piece lands (12:00). Between the first and the last landing the pieces come home, and each seam starts its gold as soon as both its pieces are back, so landing and gold overlap.' },
   goldDone: { d: 'When the last coat of gold is done (15:00). The gold flows just fast enough to finish by then; the finished piece holds still from here to the end.' },

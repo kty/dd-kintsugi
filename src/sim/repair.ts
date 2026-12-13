@@ -14,13 +14,15 @@ import { noise1 } from '../core/random';
 import type { Face, Shards } from './shards';
 import type { Crack, Sim } from './types';
 
-export type RepairParams = Pick<Params, 'take' | 'finalLength' | 'previewLength' | 'firstLanding' | 'lastLanding' | 'goldDone' | 'coats' | 'dryPause' | 'anchorLargest' | 'lostPieces'>;
-type TimingParams = Pick<RepairParams, 'take' | 'finalLength' | 'previewLength' | 'firstLanding' | 'lastLanding' | 'goldDone'>;
+export type RepairParams = Pick<Params, 'take' | 'finalLength' | 'previewLength' | 'startAt' | 'firstLanding' | 'lastLanding' | 'goldDone' | 'coats' | 'dryPause' | 'anchorLargest' | 'lostPieces'>;
+type TimingParams = Pick<RepairParams, 'take' | 'finalLength' | 'previewLength' | 'startAt' | 'firstLanding' | 'lastLanding' | 'goldDone'>;
 
 /** The video's length and where its parts end, in seconds. */
 export interface RepairTiming {
   /** the whole video */
   total: number;
+  /** the pieces start coming in here: before it, nothing but the empty frame */
+  started: number;
   /** the first piece lands here: before it, the pieces are still flying in */
   firstLanded: number;
   /** the last piece lands here */
@@ -42,10 +44,11 @@ export function repairTiming(P: TimingParams): RepairTiming {
   // as shares of the final length, kept in order with a little room for each part
   const at = (v: string, fallback: number) => (clockSeconds(v) ?? fallback * final) / final;
   const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
-  const first = clamp(at(P.firstLanding, 0.2), GAP, 1 - GOLD_SLIVER - GAP);
+  const start = clamp((clockSeconds(P.startAt) ?? 0) / final, 0, 1 - GOLD_SLIVER - 2 * GAP);
+  const first = clamp(at(P.firstLanding, 0.2), start + GAP, 1 - GOLD_SLIVER - GAP);
   const last = clamp(at(P.lastLanding, 0.5), first + GAP, 1 - GOLD_SLIVER);
   const gold = clamp(at(P.goldDone, 0.9), last + GOLD_SLIVER, 1);
-  return { total, firstLanded: total * first, reassembled: total * last, gilded: total * gold };
+  return { total, started: total * start, firstLanded: total * first, reassembled: total * last, gilded: total * gold };
 }
 
 /**
@@ -287,10 +290,11 @@ export function simTimeAt(tl: Pick<RepairTimeline, 'start' | 'floor' | 'curve'>,
 export const FILL_RUN = 120;
 
 /** The timing, spelled out a line per part, for a read-out. */
-export function timingLines(tl: Pick<RepairTimeline, 'firstLanded' | 'reassembled' | 'end' | 'total' | 'speed'>): string[] {
+export function timingLines(tl: Pick<RepairTimeline, 'started' | 'firstLanded' | 'reassembled' | 'end' | 'total' | 'speed'>): string[] {
   const c = (s: number) => formatClock(Math.round(s));
   return [
-    `flying in ${c(0)}–${c(tl.firstLanded)}`,
+    ...(tl.started > 0 ? [`empty ${c(0)}–${c(tl.started)}`] : []),
+    `flying in ${c(tl.started)}–${c(tl.firstLanded)}`,
     `landing ${c(tl.firstLanded)}–${c(tl.reassembled)}`,
     `gold to ${c(tl.end)}, ${tl.speed < 10 ? tl.speed.toFixed(1) : Math.round(tl.speed)} px/s`,
     `hold ${c(tl.end)}–${c(tl.total)}`,
@@ -314,16 +318,18 @@ export function repairTimeline(P: RepairParams, sh: Shards, geo: SeamGeometry, s
     uFirst = Math.min(uFirst, u);
     uLast = Math.max(uLast, u);
   }
-  const { firstLanded: t1, reassembled: t2 } = timing;
+  const { started: t0, firstLanded: t1, reassembled: t2 } = timing;
+  // held at all pieces gone until they start coming in
+  const lead = (sec: number[], u: number[]): [number[], number[]] => (t0 > 0 ? [[0, ...sec], [0, ...u]] : [sec, u]);
   let curve: ReplayCurve;
   if (!(uLast > uFirst) || uFirst <= 0 || uLast >= 1) {
     // one piece, or none: land it (or them) at the last landing
     const u = Number.isFinite(uLast) ? Math.min(Math.max(uLast, 1e-6), 1 - 1e-6) : 0.5;
-    curve = replayCurve([0, t2, t2 + (t2 * (1 - u)) / u], [0, u, 1]);
+    curve = replayCurve(...lead([t0, t2, t2 + ((t2 - t0) * (1 - u)) / u], [0, u, 1]));
   } else {
     // after the last landing the replay keeps the landing's pace down to the floor
     const tail = ((1 - uLast) * (t2 - t1)) / (uLast - uFirst);
-    curve = replayCurve([0, t1, t2, t2 + tail], [0, uFirst, uLast, 1]);
+    curve = replayCurve(...lead([t0, t1, t2, t2 + tail], [0, uFirst, uLast, 1]));
   }
   const tl = { ...ends, curve, ...timing };
   const landed = new Float64Array(sh.faces.length);
